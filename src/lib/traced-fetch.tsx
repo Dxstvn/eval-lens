@@ -8,6 +8,7 @@ interface TraceContextValue {
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   clearTraces: () => void;
+  lastPulseAt: number;
   tracedFetch: <T = unknown>(
     path: string,
     init?: {
@@ -22,6 +23,7 @@ const TraceContext = createContext<TraceContextValue | null>(null);
 export function TraceProvider({ children }: { children: React.ReactNode }) {
   const [traces, setTraces] = useState<NetworkTraceEntry[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [lastPulseAt, setLastPulseAt] = useState<number>(0);
 
   const clearTraces = useCallback(() => setTraces([]), []);
 
@@ -60,6 +62,7 @@ export function TraceProvider({ children }: { children: React.ReactNode }) {
       };
 
       setTraces((prev) => [trace, ...prev].slice(0, 40));
+      setLastPulseAt(Date.now());
       return { ok: res.ok, status: res.status, data, trace };
     },
     []
@@ -67,7 +70,14 @@ export function TraceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <TraceContext.Provider
-      value={{ traces, drawerOpen, setDrawerOpen, clearTraces, tracedFetch }}
+      value={{
+        traces,
+        drawerOpen,
+        setDrawerOpen,
+        clearTraces,
+        lastPulseAt,
+        tracedFetch,
+      }}
     >
       {children}
     </TraceContext.Provider>

@@ -1,71 +1,39 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useCallback, useEffect, useState } from "react";
+import { motion, useScroll, useSpring } from "framer-motion";
 import {
   Activity,
-  Cpu,
-  Eye,
-  FlaskConical,
+  ArrowDown,
+  ArrowUpRight,
+  Command,
   Moon,
-  Scale,
-  Server,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import { TraceProvider, useTrace } from "@/lib/traced-fetch";
 import { NetworkTraceDrawer } from "@/components/network-trace-drawer";
-import { SonarProbeLab } from "@/components/tabs/sonar-probe-lab";
-import { Dinov2GroundingLab } from "@/components/tabs/dinov2-grounding-lab";
-import { AgenticEvalsLab } from "@/components/tabs/agentic-evals-lab";
-import { SystemsApiLab } from "@/components/tabs/systems-api-lab";
+import { CommandPalette } from "@/components/command-palette";
+import { ChapterShortcutMirage } from "@/components/chapters/chapter-shortcut-mirage";
+import { ChapterGroundingCollapse } from "@/components/chapters/chapter-grounding-collapse";
+import { ChapterAgenticRetrieval } from "@/components/chapters/chapter-agentic-retrieval";
+import { ChapterSystemsStack } from "@/components/chapters/chapter-systems-stack";
 import type {
   AgenticBenchmarkRow,
   AuditAnnotation,
   EvalExperiment,
   EvalPair,
+  ProbeMode,
   RepresentationRun,
   StressTestRun,
 } from "@/lib/types";
 
-type TabId = "sonar" | "dinov2" | "agentic" | "systems";
-
-const TABS: Array<{
-  id: TabId;
-  label: string;
-  short: string;
-  icon: React.ComponentType<{ className?: string }>;
-  pill: string;
-}> = [
-  {
-    id: "sonar",
-    label: "Embedding Shortcut Lab",
-    short: "Shortcut Lab",
-    icon: FlaskConical,
-    pill: "75 pairs",
-  },
-  {
-    id: "dinov2",
-    label: "DINOv2 Grounding & Collapse",
-    short: "DINOv2 Lab",
-    icon: Eye,
-    pill: "+11 pts",
-  },
-  {
-    id: "agentic",
-    label: "Agentic Safety & Retrieval",
-    short: "Agentic Evals",
-    icon: Scale,
-    pill: "124 eps",
-  },
-  {
-    id: "systems",
-    label: "Live API, DB & HTTPS",
-    short: "API & DB",
-    icon: Server,
-    pill: "PG 17",
-  },
-];
+const CHAPTERS = [
+  { id: "prologue", num: "00", label: "Overview" },
+  { id: "chapter-01", num: "01", label: "Shortcut Mirage" },
+  { id: "chapter-02", num: "02", label: "Grounding & Collapse" },
+  { id: "chapter-03", num: "03", label: "Risk & Retrieval" },
+  { id: "chapter-04", num: "04", label: "Live Stack" },
+] as const;
 
 interface ShellProps {
   experiments: EvalExperiment[];
@@ -77,6 +45,66 @@ interface ShellProps {
   initialDbLatencyMs: number;
 }
 
+function OpticalApertureMark() {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      className="h-7 w-7 shrink-0"
+      aria-hidden="true"
+    >
+      <circle
+        cx="14"
+        cy="14"
+        r="12"
+        fill="none"
+        stroke="var(--line-strong)"
+        strokeWidth="1.25"
+      />
+      <circle
+        cx="14"
+        cy="14"
+        r="6.5"
+        fill="none"
+        stroke="var(--ink)"
+        strokeWidth="1.25"
+      />
+      <line
+        x1="14"
+        y1="2"
+        x2="14"
+        y2="6"
+        stroke="var(--ink-3)"
+        strokeWidth="1.1"
+      />
+      <line
+        x1="14"
+        y1="22"
+        x2="14"
+        y2="26"
+        stroke="var(--ink-3)"
+        strokeWidth="1.1"
+      />
+      <line
+        x1="2"
+        y1="14"
+        x2="6"
+        y2="14"
+        stroke="var(--ink-3)"
+        strokeWidth="1.1"
+      />
+      <line
+        x1="22"
+        y1="14"
+        x2="26"
+        y2="14"
+        stroke="var(--ink-3)"
+        strokeWidth="1.1"
+      />
+      <circle cx="14" cy="14" r="2.2" fill="var(--signal)" />
+    </svg>
+  );
+}
+
 function EvalLensInner({
   pairs,
   representationRuns,
@@ -85,68 +113,218 @@ function EvalLensInner({
   savedRuns,
   initialDbLatencyMs,
 }: ShellProps) {
-  const [activeTab, setActiveTab] = useState<TabId>("sonar");
-  const [dark, setDark] = useState<boolean>(true);
   const { traces, setDrawerOpen } = useTrace();
+  const [dark, setDark] = useState<boolean>(true);
+  const [activeSection, setActiveSection] = useState<string>("prologue");
+  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
 
+  // Cross-chapter command-palette signals
+  const [probeSignal, setProbeSignal] = useState<{
+    mode: ProbeMode;
+    nonce: number;
+  } | null>(null);
+  const [clinicalSignal, setClinicalSignal] = useState<number>(0);
+  const [apiPresetSignal, setApiPresetSignal] = useState<{
+    presetId: string;
+    nonce: number;
+  } | null>(null);
+
+  // Continuous hairline reading progress
+  const { scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 220,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  // Hydrate theme from DOM class set by inline script
   useEffect(() => {
-    const root = document.documentElement;
-    if (dark) root.classList.add("dark");
-    else root.classList.remove("dark");
-  }, [dark]);
+    const isDark = document.documentElement.classList.contains("dark");
+    setDark(isDark);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setDark((prev) => {
+      const next = !prev;
+      const root = document.documentElement;
+      if (next) root.classList.add("dark");
+      else root.classList.remove("dark");
+      try {
+        localStorage.setItem("evallens-theme", next ? "dark" : "light");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Global Cmd+K / Ctrl+K listener
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Scroll-spy via IntersectionObserver for quiet active chapter highlight
+  useEffect(() => {
+    const ids = CHAPTERS.map((c) => c.id);
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target.id) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-22% 0px -58% 0px", threshold: [0.05, 0.2, 0.5] }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollTo = useCallback((sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
 
   const latestTrace = traces[0];
 
-  return (
-    <div className="relative min-h-screen bg-dot-grid transition-colors duration-200">
-      {/* Subtle ambient top radial aura */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-[360px] bg-[radial-gradient(ellipse_75%_60%_at_50%_-15%,rgba(99,102,241,0.18),transparent_70%)] dark:bg-[radial-gradient(ellipse_75%_60%_at_50%_-15%,rgba(99,102,241,0.24),transparent_70%)]"
-      />
+  const heroSpecs = [
+    {
+      chapter: "chapter-01",
+      index: "01 / SHORTCUT MIRAGE",
+      metric: "0.947 → 0.316",
+      caption: "SONAR role-swap collapse once negative-weight cheat is blocked",
+      tone: "var(--signal)",
+    },
+    {
+      chapter: "chapter-02",
+      index: "02 / ZERO-IMAGE GROUNDING",
+      metric: "0.536 vs 0.426",
+      caption: "Compact JEPA-style encoder vs. FLOP-matched Causal LLM (CKNNA@10)",
+      tone: "var(--verified)",
+    },
+    {
+      chapter: "chapter-02",
+      index: "02 / COLLAPSE AUTOPSY",
+      metric: "9.2% → 70.9%",
+      caption: "Backbone effective rank restored after curing 99.5%-var 1D spike",
+      tone: "var(--telemetry)",
+    },
+    {
+      chapter: "chapter-03",
+      index: "03 / SAFETY & RETRIEVAL",
+      metric: "100% / 36 of 36",
+      caption: "Expected-utility action routing & zero-overlap hybrid binding",
+      tone: "var(--amber)",
+    },
+  ];
 
-      {/* Sticky Glass Navbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#07090f]/80">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-md shadow-indigo-600/25">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
+  return (
+    <div className="relative min-h-screen bg-[var(--bg)] text-[var(--ink)] transition-colors duration-200">
+      {/* Minimal Floating Top Instrument Bar */}
+      <header
+        className="sticky top-0 z-30 border-b border-[var(--line)] backdrop-blur-xl transition-colors duration-200"
+        style={{ backgroundColor: "var(--nav-bg)" }}
+      >
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-3 px-5 sm:px-8">
+          {/* Identity */}
+          <button
+            type="button"
+            onClick={() => scrollTo("prologue")}
+            className="flex min-w-0 items-center gap-2.5 text-left"
+          >
+            <OpticalApertureMark />
+            <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                <span className="text-sm font-bold tracking-[-0.02em] text-[var(--ink)]">
                   EvalLens
                 </span>
-                <span className="hidden text-slate-300 dark:text-slate-700 sm:inline">
-                  ·
-                </span>
-                <span className="hidden truncate text-xs font-medium text-slate-600 dark:text-slate-300 sm:inline">
+                <span className="hidden text-[var(--ink-3)] sm:inline">/</span>
+                <span className="hidden truncate text-xs font-medium text-[var(--ink-2)] sm:inline">
                   Dustin Jasmin
                 </span>
               </div>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="hidden font-mono text-[10px] text-[var(--ink-3)] md:block">
                 ML Eval &amp; Representation Diagnostics
-              </p>
+              </div>
             </div>
-          </div>
+          </button>
 
+          {/* Whisper-Quiet Scroll-Spy Chapter Rail (Desktop) */}
+          <nav
+            aria-label="Monograph Chapters"
+            className="hidden items-center gap-1 lg:flex"
+          >
+            {CHAPTERS.map((ch) => {
+              const active = activeSection === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => scrollTo(ch.id)}
+                  className={`relative rounded-lg px-3 py-1.5 font-mono text-[11px] transition ${
+                    active
+                      ? "font-semibold text-[var(--ink)]"
+                      : "text-[var(--ink-3)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  <span className="mr-1 opacity-60">{ch.num}</span>
+                  <span>{ch.label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="active-chapter-underline"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                      className="absolute inset-x-3 -bottom-[11px] h-[2px] bg-[var(--signal)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Action Cluster */}
           <div className="flex items-center gap-2">
-            {/* Live API & DB Trace Pill */}
+            {/* Cmd+K Command Trigger */}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="hidden items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:inline-flex"
+            >
+              <Command className="h-3 w-3" />
+              <span>K</span>
+            </button>
+
+            {/* Live API & PG Telemetry Trigger */}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-slate-100/80 px-3 py-1.5 font-mono text-[11px] font-medium text-slate-700 transition hover:border-indigo-500/50 hover:bg-indigo-500/10 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-200"
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
             >
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-              <Activity className="h-3.5 w-3.5 text-indigo-500" />
-              <span className="hidden sm:inline">API Trace</span>
-              <span className="rounded bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-bold dark:bg-slate-800">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--verified)]" />
+              <Activity className="hidden h-3.5 w-3.5 text-[var(--verified)] sm:block" />
+              <span className="tabular-nums font-medium text-[var(--ink)]">
                 {latestTrace
                   ? `${latestTrace.status} · ${latestTrace.durationMs}ms`
-                  : `PG · ${initialDbLatencyMs}ms`}
+                  : `PG 17 · ${initialDbLatencyMs}ms`}
               </span>
               {traces.length > 0 && (
-                <span className="rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold text-white">
+                <span className="rounded bg-[var(--well)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink)]">
                   {traces.length}
                 </span>
               )}
@@ -155,175 +333,255 @@ function EvalLensInner({
             {/* Dark / Light Theme Toggle */}
             <button
               type="button"
-              onClick={() => setDark((d) => !d)}
-              aria-label="Toggle dark or light theme"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 transition hover:border-indigo-500/50 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-indigo-400"
+              onClick={toggleTheme}
+              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
         </div>
+
+        {/* Continuous Hairline Reading Progress Bar */}
+        <motion.div
+          style={{ scaleX: smoothProgress, transformOrigin: "0% 50%" }}
+          className="h-[1.5px] w-full bg-[var(--signal)]"
+        />
       </header>
 
-      <main className="relative z-10 mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
-        {/* Compact Hero + Quick-Jump Bento Overview */}
-        <section className="space-y-4">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      {/* PROLOGUE: Architectural Keynote Hero */}
+      <section
+        id="prologue"
+        className="relative overflow-hidden pb-16 pt-16 sm:pb-24 sm:pt-24 lg:pt-28"
+      >
+        {/* Subtle Optical Coordinate Reticle Artwork (Background Right) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[-140px] top-[-60px] h-[560px] w-[560px] opacity-25 sm:right-[-60px] sm:opacity-55 lg:right-[2%]"
+        >
+          <svg viewBox="0 0 560 560" className="h-full w-full">
+            <defs>
+              <radialGradient id="apertureGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.16" />
+                <stop offset="55%" stopColor="var(--telemetry)" stopOpacity="0.05" />
+                <stop offset="100%" stopColor="var(--bg)" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="280" cy="280" r="250" fill="url(#apertureGlow)" />
+            {[72, 132, 192, 248].map((r) => (
+              <circle
+                key={r}
+                cx="280"
+                cy="280"
+                r={r}
+                fill="none"
+                stroke="var(--line)"
+                strokeDasharray={r === 132 ? "3 5" : undefined}
+              />
+            ))}
+            <line x1="280" y1="20" x2="280" y2="540" stroke="var(--line)" />
+            <line x1="20" y1="280" x2="540" y2="280" stroke="var(--line)" />
+            {/* Calibrated vector coordinates hinting at representation geometry */}
+            <circle cx="348" cy="214" r="4" fill="var(--signal)" />
+            <circle cx="362" cy="224" r="3.5" fill="var(--signal)" opacity="0.7" />
+            <circle cx="338" cy="230" r="3" fill="var(--signal)" opacity="0.55" />
+            <circle cx="176" cy="342" r="4" fill="var(--verified)" />
+            <circle cx="212" cy="368" r="3.5" fill="var(--verified)" opacity="0.75" />
+            <circle cx="154" cy="296" r="3" fill="var(--telemetry)" opacity="0.7" />
+            <line
+              x1="154"
+              y1="368"
+              x2="404"
+              y2="192"
+              stroke="var(--signal)"
+              strokeWidth="1.2"
+              strokeDasharray="4 6"
+              opacity="0.5"
+            />
+          </svg>
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-[1320px] px-5 sm:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-4xl"
+          >
+            {/* Eyebrow Metadata */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span className="inline-flex items-center gap-2 text-[var(--verified)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
+                LIVE DIAGNOSTIC MONOGRAPH
+              </span>
+              <span>·</span>
+              <span>75 REAL PAIRS</span>
+              <span>·</span>
+              <span>37.65 PF PARITY</span>
+              <span>·</span>
+              <span>SUPABASE POSTGRESQL 17</span>
+            </div>
+
+            {/* Monumental Keynote Headline */}
+            <h1 className="mt-6 text-[2.75rem] font-extrabold leading-[1.01] tracking-[-0.042em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.25rem]">
+              Metrics lie{" "}
+              <span className="font-editorial font-normal italic tracking-[-0.015em] text-[var(--signal)]">
+                quietly.
+              </span>
+              <br />
+              Inspect the geometry.
+            </h1>
+
+            {/* Concise Narrative Thesis */}
+            <p className="mt-7 max-w-2xl text-base leading-relaxed text-[var(--ink-2)] sm:text-lg">
+              A live full-stack evaluation lab dissecting four real ML failure
+              modes — embedding shortcut mirages, silent representation collapse,
+              asymmetric-risk decision routing, and chunk-overlap echo traps —
+              wired end-to-end to parameterized PostgreSQL 17 queries and
+              inspectable HTTPS REST endpoints.
+            </p>
+
+            {/* Primary CTA Row */}
+            <div className="mt-9 flex flex-wrap items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => scrollTo("chapter-01")}
+                className="inline-flex items-center gap-2.5 rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-semibold text-[var(--bg)] transition hover:opacity-90"
+              >
+                <span>Begin the Diagnostic</span>
+                <ArrowDown className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-3 font-mono text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--well)]"
+              >
+                <Command className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+                <span>Quick Jump &amp; API Actions</span>
+              </button>
+
+              <span className="font-mono text-[11px] text-[var(--ink-3)] sm:ml-2">
+                SSR hydrated via{" "}
+                <code className="text-[var(--ink-2)]">Promise.all</code> ·{" "}
+                <span className="tabular-nums text-[var(--verified)]">
+                  {initialDbLatencyMs}ms
+                </span>
+              </span>
+            </div>
+          </motion.div>
+
+          {/* Architectural Spec Strip (Hairline-divided ledger, Apple spec-bar rhythm) */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-16 grid grid-cols-1 divide-y divide-[var(--line)] border-y border-[var(--line)] sm:grid-cols-2 sm:divide-y-0 lg:mt-20 lg:grid-cols-4 lg:divide-x"
+          >
+            {heroSpecs.map((spec, idx) => (
+              <button
+                key={spec.index}
+                type="button"
+                onClick={() => scrollTo(spec.chapter)}
+                className={`group flex flex-col justify-between py-6 text-left transition hover:bg-[var(--well)]/35 sm:px-5 lg:py-7 ${
+                  idx === 0 ? "sm:pl-0 lg:pl-0" : ""
+                } ${idx === 1 || idx === 3 ? "sm:border-l sm:border-[var(--line)] lg:border-l" : ""} ${
+                  idx >= 2 ? "sm:border-t sm:border-[var(--line)] lg:border-t-0" : ""
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+                  <span>{spec.index}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+                </div>
+                <div
+                  className="mt-3 font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums sm:text-[1.65rem]"
+                  style={{ color: spec.tone }}
+                >
+                  {spec.metric}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[var(--ink-2)]">
+                  {spec.caption}
+                </p>
+              </button>
+            ))}
+          </motion.div>
+        </div>
+      </section>
+
+      {/* UNIFIED SCROLL-CHOREOGRAPHED CHAPTERS */}
+      <main>
+        <ChapterShortcutMirage
+          initialPairs={pairs}
+          initialAnnotations={annotations}
+          initialSavedRuns={savedRuns}
+          externalModeSignal={probeSignal}
+          externalClinicalSignal={clinicalSignal}
+        />
+
+        <ChapterGroundingCollapse runs={representationRuns} />
+
+        <ChapterAgenticRetrieval benchmarks={agenticBenchmarks} />
+
+        <ChapterSystemsStack
+          initialDbLatencyMs={initialDbLatencyMs}
+          externalPresetSignal={apiPresetSignal}
+        />
+      </main>
+
+      {/* Editorial Colophon Footer */}
+      <footer className="border-t border-[var(--line)] py-12">
+        <div className="mx-auto flex max-w-[1320px] flex-col justify-between gap-6 px-5 sm:px-8 md:flex-row md:items-center">
+          <div className="flex items-center gap-3">
+            <OpticalApertureMark />
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                <Cpu className="h-3.5 w-3.5" />
-                Live Full-Stack Eval Workbench · Next.js 15 + Zod REST + Supabase PG 17
+              <div className="text-sm font-semibold text-[var(--ink)]">
+                EvalLens · Built by Dustin Jasmin
               </div>
-              <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                Interactive ML Evaluation &amp; Failure-Mode Diagnostics
-              </h1>
-              <p className="mt-1.5 max-w-3xl text-sm text-slate-600 dark:text-slate-400">
-                Inspecting shortcut illusions, representation collapse, cross-modal grounding, and asymmetric-risk decision routing — powered end-to-end by live parameterized PostgreSQL queries and inspectable HTTPS APIs.
-              </p>
+              <div className="font-mono text-[11px] text-[var(--ink-3)]">
+                ML Evaluation &amp; Full-Stack Diagnostics Monograph
+              </div>
             </div>
           </div>
 
-          {/* 4-Card Clickable Bento Strip */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              {
-                tab: "sonar" as TabId,
-                kicker: "Shortcut Mirage Exposed",
-                metric: "0.947 → 0.316",
-                sub: "SONAR role-swap collapse under fair probe",
-                accent: "from-rose-500/15 to-amber-500/10 border-rose-500/25",
-              },
-              {
-                tab: "dinov2" as TabId,
-                kicker: "Zero-Image DINOv2 Lead",
-                metric: "0.536 vs 0.426",
-                sub: "CKNNA@10 (+11 pts vs FLOP-matched LLM)",
-                accent: "from-indigo-500/15 to-sky-500/10 border-indigo-500/25",
-              },
-              {
-                tab: "agentic" as TabId,
-                kicker: "Safety Routing & Retrieval",
-                metric: "100% / 36 of 36",
-                sub: "Expected-utility routing + hybrid retrieval",
-                accent: "from-emerald-500/15 to-teal-500/10 border-emerald-500/25",
-              },
-              {
-                tab: "systems" as TabId,
-                kicker: "Production Stack Health",
-                metric: `PG 17 · ${initialDbLatencyMs}ms`,
-                sub: "6 RLS tables · Zod REST · OpenAPI 3.1",
-                accent: "from-violet-500/15 to-indigo-500/10 border-violet-500/25",
-              },
-            ].map((card) => {
-              const isCurrent = activeTab === card.tab;
-              return (
-                <button
-                  key={card.tab}
-                  type="button"
-                  onClick={() => setActiveTab(card.tab)}
-                  className={`group rounded-2xl border bg-gradient-to-br p-3.5 text-left transition ${
-                    card.accent
-                  } ${
-                    isCurrent
-                      ? "ring-2 ring-indigo-500/60"
-                      : "opacity-85 hover:opacity-100"
-                  }`}
-                >
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    {card.kicker}
-                  </div>
-                  <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white sm:text-lg">
-                    {card.metric}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                    {card.sub}
-                  </div>
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[var(--ink-3)]">
+            <span>Next.js 15 · React 19 · Tailwind v4 · Supabase PG 17</span>
+            <span>·</span>
+            <a
+              href="/api/openapi.json"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[var(--ink-2)] underline decoration-[var(--line-strong)] underline-offset-4 transition hover:text-[var(--ink)]"
+            >
+              /api/openapi.json
+            </a>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="text-[var(--ink-2)] underline decoration-[var(--line-strong)] underline-offset-4 transition hover:text-[var(--ink)]"
+            >
+              Trace Waterfall
+            </button>
           </div>
-        </section>
-
-        {/* Animated 4-Tab Navigation Dock */}
-        <nav
-          aria-label="Diagnostic Labs"
-          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/85 p-1.5 shadow-sm backdrop-blur-md dark:border-slate-800/90 dark:bg-[#0d111a]/90"
-        >
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:flex-none sm:px-4 ${
-                  active
-                    ? "text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="active-lab-tab"
-                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-indigo-600 shadow-md shadow-indigo-600/25"
-                  />
-                )}
-                <Icon className="relative z-10 h-4 w-4 shrink-0" />
-                <span className="relative z-10 hidden md:inline">{t.label}</span>
-                <span className="relative z-10 md:hidden">{t.short}</span>
-                <span
-                  className={`relative z-10 hidden rounded-full px-1.5 py-0.5 font-mono text-[10px] sm:inline ${
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                  }`}
-                >
-                  {t.pill}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Active Lab Content */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-          >
-            {activeTab === "sonar" && (
-              <SonarProbeLab
-                initialPairs={pairs}
-                initialAnnotations={annotations}
-                initialSavedRuns={savedRuns}
-              />
-            )}
-            {activeTab === "dinov2" && (
-              <Dinov2GroundingLab runs={representationRuns} />
-            )}
-            {activeTab === "agentic" && (
-              <AgenticEvalsLab benchmarks={agenticBenchmarks} />
-            )}
-            {activeTab === "systems" && <SystemsApiLab />}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-
-      <footer className="relative z-10 mt-10 border-t border-slate-200/80 py-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-          <span>
-            EvalLens · Built by <strong className="text-slate-800 dark:text-slate-200">Dustin Jasmin</strong>
-          </span>
-          <span className="font-mono text-[11px]">
-            Next.js 15 · TypeScript · Tailwind · Framer Motion · Recharts · Supabase PG 17 · Vercel HTTPS
-          </span>
         </div>
       </footer>
+
+      {/* Global Overlays */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        onOpenTrace={() => setDrawerOpen(true)}
+        onScrollTo={scrollTo}
+        onSelectProbeMode={(mode) =>
+          setProbeSignal({ mode, nonce: Date.now() })
+        }
+        onTriggerClinicalSlice={() => setClinicalSignal((n) => n + 1)}
+        onTriggerApiPreset={(presetId) =>
+          setApiPresetSignal({ presetId, nonce: Date.now() })
+        }
+      />
 
       <NetworkTraceDrawer />
     </div>

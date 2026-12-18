@@ -16,7 +16,9 @@ import type { NetworkTraceEntry } from "@/lib/types";
 
 function buildCurlCommand(entry: NetworkTraceEntry): string {
   const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://eval-lens.vercel.app";
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://eval-lens-two.vercel.app";
   const url = `${origin}${entry.path}`;
   if (entry.method === "GET") {
     return `curl -i "${url}"`;
@@ -33,6 +35,11 @@ export function NetworkTraceDrawer() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const maxDuration = Math.max(
+    60,
+    ...traces.map((t) => t.durationMs)
+  );
+
   const handleCopy = (entry: NetworkTraceEntry) => {
     navigator.clipboard.writeText(buildCurlCommand(entry));
     setCopiedId(entry.id);
@@ -48,26 +55,26 @@ export function NetworkTraceDrawer() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-xs"
           />
           <motion.aside
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 34 }}
-            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0b0f18]"
+            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-xl flex-col border-l border-[var(--line-strong)] bg-[var(--surface)] shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-500">
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--verified-line)] bg-[var(--verified-soft)] text-[var(--verified)]">
                   <Activity className="h-4 w-4" />
                 </span>
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Live HTTPS &amp; PostgreSQL Trace Inspector
+                  <h2 className="text-sm font-semibold text-[var(--ink)]">
+                    HTTPS &amp; PostgreSQL Request Waterfall
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Real-time API requests, Server-Timing headers &amp; copyable cURL
+                  <p className="font-mono text-[11px] text-[var(--ink-3)]">
+                    Live Server-Timing headers, payloads &amp; copyable cURL
                   </p>
                 </div>
               </div>
@@ -76,7 +83,7 @@ export function NetworkTraceDrawer() {
                   <button
                     type="button"
                     onClick={clearTraces}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Clear
@@ -86,99 +93,142 @@ export function NetworkTraceDrawer() {
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close trace inspector"
-                  className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="rounded-lg p-1.5 text-[var(--ink-2)] transition hover:bg-[var(--well)] hover:text-[var(--ink)]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+            <div className="slim-scroll flex-1 space-y-2.5 overflow-y-auto p-4">
               {traces.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <div className="rounded-xl border border-dashed border-[var(--line-strong)] p-8 text-center">
+                  <p className="text-sm font-medium text-[var(--ink)]">
                     No client-side API calls captured yet
                   </p>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Drag the threshold slider, filter pairs, save an annotation, or ping an endpoint in the Systems tab to inspect live HTTPS &amp; DB traces.
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
+                    Scrub the threshold τ, toggle probes, filter pairs, persist a
+                    rubric note, or trigger an endpoint in Chapter 04 to inspect
+                    live HTTPS &amp; SQL traces.
                   </p>
                 </div>
               ) : (
                 traces.map((entry) => {
                   const isExpanded = expandedId === entry.id;
-                  const statusTone =
+                  const statusStyle =
                     entry.status >= 200 && entry.status < 300
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                      ? {
+                          color: "var(--verified)",
+                          backgroundColor: "var(--verified-soft)",
+                          borderColor: "var(--verified-line)",
+                        }
                       : entry.status >= 400 && entry.status < 500
-                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                      : "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
-                  const methodTone =
+                      ? {
+                          color: "var(--amber)",
+                          backgroundColor: "var(--amber-soft)",
+                          borderColor: "var(--amber-line)",
+                        }
+                      : {
+                          color: "var(--signal)",
+                          backgroundColor: "var(--signal-soft)",
+                          borderColor: "var(--signal-line)",
+                        };
+                  const methodColor =
                     entry.method === "GET"
-                      ? "text-sky-600 dark:text-sky-400"
+                      ? "var(--telemetry)"
                       : entry.method === "POST"
-                      ? "text-indigo-600 dark:text-indigo-400"
-                      : "text-rose-600 dark:text-rose-400";
+                      ? "var(--amber)"
+                      : "var(--signal)";
+
+                  const barPct = Math.max(
+                    6,
+                    Math.min(100, (entry.durationMs / maxDuration) * 100)
+                  );
 
                   return (
                     <div
                       key={entry.id}
-                      className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/60"
+                      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)]"
                     >
                       <button
                         type="button"
                         onClick={() =>
                           setExpandedId(isExpanded ? null : entry.id)
                         }
-                        className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-slate-100/80 dark:hover:bg-slate-800/50"
+                        className="w-full px-3.5 py-3 text-left transition hover:bg-[var(--well)]/45"
                       >
-                        <div className="flex min-w-0 items-center gap-2">
-                          {isExpanded ? (
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          )}
-                          <span
-                            className={`font-mono text-xs font-bold ${methodTone}`}
-                          >
-                            {entry.method}
-                          </span>
-                          <span className="truncate font-mono text-xs text-slate-800 dark:text-slate-200">
-                            {entry.path}
-                          </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                            )}
+                            <span
+                              className="font-mono text-[11px] font-bold"
+                              style={{ color: methodColor }}
+                            >
+                              {entry.method}
+                            </span>
+                            <span className="truncate font-mono text-xs text-[var(--ink)]">
+                              {entry.path}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
+                              {entry.durationMs}ms
+                            </span>
+                            <span
+                              className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                              style={statusStyle}
+                            >
+                              {entry.status}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                            {entry.durationMs}ms
-                          </span>
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${statusTone}`}
-                          >
-                            {entry.status}
-                          </span>
+
+                        {/* Micro latency waterfall bar */}
+                        <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--well)]">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${barPct}%`,
+                              backgroundColor:
+                                entry.status < 300
+                                  ? "var(--verified)"
+                                  : "var(--amber)",
+                            }}
+                          />
                         </div>
                       </button>
 
                       {isExpanded && (
-                        <div className="space-y-2.5 border-t border-slate-200 px-3.5 py-3 text-xs dark:border-slate-800">
+                        <div className="space-y-3 border-t border-[var(--line)] px-3.5 py-3 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="space-y-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="space-y-0.5 font-mono text-[10.5px] text-[var(--ink-2)]">
                               {entry.serverTiming && (
                                 <div>
-                                  <span className="text-slate-400">Server-Timing:</span>{" "}
-                                  <span className="text-emerald-600 dark:text-emerald-400">
+                                  <span className="text-[var(--ink-3)]">
+                                    Server-Timing:
+                                  </span>{" "}
+                                  <span className="text-[var(--verified)]">
                                     {entry.serverTiming}
                                   </span>
                                 </div>
                               )}
                               {entry.requestId && (
                                 <div>
-                                  <span className="text-slate-400">X-Request-Id:</span>{" "}
+                                  <span className="text-[var(--ink-3)]">
+                                    X-Request-Id:
+                                  </span>{" "}
                                   {entry.requestId}
                                 </div>
                               )}
                               {entry.cacheControl && (
                                 <div>
-                                  <span className="text-slate-400">Cache-Control:</span>{" "}
+                                  <span className="text-[var(--ink-3)]">
+                                    Cache-Control:
+                                  </span>{" "}
                                   {entry.cacheControl}
                                 </div>
                               )}
@@ -186,11 +236,11 @@ export function NetworkTraceDrawer() {
                             <button
                               type="button"
                               onClick={() => handleCopy(entry)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-mono text-[10.5px] font-medium text-[var(--ink)] transition hover:border-[var(--line-strong)]"
                             >
                               {copiedId === entry.id ? (
                                 <>
-                                  <Check className="h-3 w-3 text-emerald-500" />
+                                  <Check className="h-3 w-3 text-[var(--verified)]" />
                                   Copied cURL
                                 </>
                               ) : (
@@ -204,20 +254,26 @@ export function NetworkTraceDrawer() {
 
                           {entry.requestBody !== undefined && (
                             <div>
-                              <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                              <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
                                 Request Body
                               </div>
-                              <pre className="max-h-32 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-sky-300">
+                              <pre
+                                className="slim-scroll max-h-32 overflow-auto rounded-lg p-2.5 font-mono text-[11px] text-[#9fd3ff]"
+                                style={{ backgroundColor: "var(--terminal-bg)" }}
+                              >
                                 {JSON.stringify(entry.requestBody, null, 2)}
                               </pre>
                             </div>
                           )}
 
                           <div>
-                            <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                            <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
                               JSON Response Preview
                             </div>
-                            <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300">
+                            <pre
+                              className="slim-scroll max-h-56 overflow-auto rounded-lg p-2.5 font-mono text-[11px] text-[#d7f5ea]"
+                              style={{ backgroundColor: "var(--terminal-bg)" }}
+                            >
                               {JSON.stringify(entry.responsePreview, null, 2).slice(
                                 0,
                                 2400
