@@ -207,7 +207,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "fewshot_curve jsonb",
     ],
     purpose:
-      "6 vision-alignment model runs, output-spread collapse tracking, and few-shot search curves.",
+      "6 vision-alignment model runs, output-spread collapse tracking, and small-sample search curves.",
     x: 24,
     y: 132,
     tone: "var(--verified)",
@@ -466,15 +466,16 @@ export function ChapterSystemsStack({
     },
   ];
 
+  const fmtRows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
   const getDynamicCount = (t: SchemaTableSpec) => {
     if (t.id === "eval_pairs" && health)
-      return `${health.database.counts.evalPairs} rows`;
+      return fmtRows(health.database.counts.evalPairs);
     if (t.id === "representation_runs" && health)
-      return `${health.database.counts.representationRuns} rows`;
+      return fmtRows(health.database.counts.representationRuns);
     if (t.id === "audit_annotations" && health)
-      return `${health.database.counts.auditAnnotations} rows`;
+      return fmtRows(health.database.counts.auditAnnotations);
     if (t.id === "stress_test_runs" && health)
-      return `${health.database.counts.stressTestRuns} rows`;
+      return fmtRows(health.database.counts.stressTestRuns);
     return t.rowsLabel;
   };
 

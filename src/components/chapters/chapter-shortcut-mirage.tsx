@@ -48,16 +48,16 @@ const MODE_META: Record<
     verdict: "BACKWARDS · 0.063 SCORE",
     tone: "signal",
     explanation:
-      "Plain distance between two sentence embeddings (1 − similarity). Because 1-word contradictions keep ~90% of the same words, they sit closer together (0.911 avg similarity) than true paraphrases (0.703) — putting them on the wrong side.",
+      "Plain distance between two sentence embeddings (1 − similarity). Because 1-word contradictions keep ~90% of the same words, they sit closer together (0.911 avg similarity) than reworded sentences with the same meaning (0.703) — putting them on the wrong side.",
   },
   linear_shortcut: {
-    label: "Unconstrained Classifier (Shortcut)",
+    label: "Shortcut Classifier (No Guardrails)",
     short: "Shortcut",
     defaultThreshold: 0.5,
     verdict: "SHORTCUT · 0.947 SCORE",
     tone: "amber",
     explanation:
-      "A standard linear classifier looks like it solved the task (0.947 ranking score), but it cheated by flipping the rule to 'closer sentences = contradiction' — causing a 99.4% false alarm on two identical sentences.",
+      "A basic classifier looks like it aced the test (0.947 out of 1.0), but it cheated by flipping the rule to 'closer sentences = contradiction' — triggering a 99.4% false alarm on two identical sentences.",
   },
   ortho_k32: {
     label: "Rule-Checked Fair Classifier",
@@ -124,6 +124,17 @@ const TAG_META: Record<
   },
 };
 
+// Plain-English display copy for the 3 RLS-locked seeded Supabase reference notes
+// (keeps live PostgreSQL rows intact while making every visible note jargon-free).
+const SEEDED_NOTE_PLAIN: Record<string, string> = {
+  num_03:
+    "Dosage swap (15 mg vs. 50 mg sedative) still scores 0.938 similarity in SONAR — a classic clinical safety trap caused by 89% shared words.",
+  neg_03:
+    'Adding a single "not" flips the clinical trial outcome, yet similarity stays 0.961; the shortcut classifier only catches it by cheating with a backwards distance rule.',
+  ent_05:
+    "Swapping who mentored whom (Prof. Chen ↔ Dr. Patel) drops the fair classifier's role-swap score to 0.316 — worse than a coin flip.",
+};
+
 function TokenDiff({ a, b }: { a: string; b: string }) {
   const wordsA = a.split(/\s+/);
   const wordsB = b.split(/\s+/);
@@ -151,42 +162,46 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
         <div>
           <span className="mr-2.5 inline-block font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">
             A
-          </span>
+          </span>{" "}
           {wordsA.map((w, idx) => {
             const clean = w.toLowerCase().replace(/[.,;:!?]/g, "");
             const diff = !setB.has(clean);
             return (
-              <span
-                key={`a-${idx}`}
-                className={
-                  diff
-                    ? "mr-1 inline-block rounded bg-[var(--amber-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--amber)]"
-                    : "mr-1 text-[var(--ink)]"
-                }
-              >
-                {w}
-              </span>
+              <React.Fragment key={`a-${idx}`}>
+                <span
+                  className={
+                    diff
+                      ? "inline-block rounded bg-[var(--amber-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--amber)]"
+                      : "text-[var(--ink)]"
+                  }
+                >
+                  {w}
+                </span>
+                {idx < wordsA.length - 1 ? " " : ""}
+              </React.Fragment>
             );
           })}
         </div>
         <div className="border-t border-[var(--line)] pt-2.5">
           <span className="mr-2.5 inline-block font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">
             B
-          </span>
+          </span>{" "}
           {wordsB.map((w, idx) => {
             const clean = w.toLowerCase().replace(/[.,;:!?]/g, "");
             const diff = !setA.has(clean);
             return (
-              <span
-                key={`b-${idx}`}
-                className={
-                  diff
-                    ? "mr-1 inline-block rounded bg-[var(--signal-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--signal)]"
-                    : "mr-1 text-[var(--ink-2)]"
-                }
-              >
-                {w}
-              </span>
+              <React.Fragment key={`b-${idx}`}>
+                <span
+                  className={
+                    diff
+                      ? "inline-block rounded bg-[var(--signal-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--signal)]"
+                      : "text-[var(--ink-2)]"
+                  }
+                >
+                  {w}
+                </span>
+                {idx < wordsB.length - 1 ? " " : ""}
+              </React.Fragment>
             );
           })}
         </div>
@@ -729,7 +744,7 @@ export function ChapterShortcutMirage({
                   <span className="h-2 w-2 rounded-full bg-[var(--signal)]" />
                   Contradiction · {num03.id} · 3.3× Overdose
                 </span>
-                <span className="tabular-nums text-[var(--ink-3)]">
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-[var(--ink-3)]">
                   distance = {(1 - num03.cosine_similarity).toFixed(3)}
                 </span>
               </div>
@@ -777,9 +792,9 @@ export function ChapterShortcutMirage({
               <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
                 <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.16em] text-[var(--verified)]">
                   <span className="h-2 w-2 rounded-full bg-[var(--verified)]" />
-                  Same Meaning (Paraphrase) · {par05.id}
+                  Same Meaning · {par05.id}
                 </span>
-                <span className="tabular-nums text-[var(--ink-3)]">
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-[var(--ink-3)]">
                   distance = {(1 - par05.cosine_similarity).toFixed(3)}
                 </span>
               </div>
@@ -838,7 +853,7 @@ export function ChapterShortcutMirage({
                   {modeInfo.verdict}
                 </span>
                 <span className="text-[var(--ink-3)]">
-                  5-fold cross-validation · zero shared templates
+                  Tested on 5 separate splits · no repeated sentence templates
                 </span>
                 {simSyncing && (
                   <span className="text-[var(--telemetry)]">syncing API…</span>
@@ -1199,7 +1214,7 @@ export function ChapterShortcutMirage({
                         key={pt.id}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${pt.id} (${pt.domain}, ${pt.is_contradiction ? "contradiction" : "paraphrase"}), cosine ${pt.cosine_similarity.toFixed(3)}, score ${pt.score.toFixed(3)}`}
+                        aria-label={`${pt.id} (${pt.domain}, ${pt.is_contradiction ? "contradiction" : "same meaning"}), similarity ${pt.cosine_similarity.toFixed(3)}, risk ${(pt.score * 100).toFixed(0)}%`}
                         onClick={() => setSelectedPairId(pt.id)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
@@ -1505,7 +1520,7 @@ export function ChapterShortcutMirage({
               <div className="grid grid-cols-2 gap-6">
                 <div>
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    Ranking Score (AUC)
+                    Ranking Score (0–1)
                   </div>
                   <div className="mt-1">
                     <NumberTicker
@@ -1519,10 +1534,10 @@ export function ChapterShortcutMirage({
                     style={{ color: accentVar }}
                   >
                     {mode === "linear_shortcut"
-                      ? "Cheating Shortcut"
+                      ? "Cheating Shortcut (0.5 = random)"
                       : mode === "raw_cosine"
-                      ? "Backwards Ranking"
-                      : "True Ceiling (0.5 = random)"}
+                      ? "Backwards (0.5 = random)"
+                      : "True Limit (0.5 = random)"}
                   </div>
                 </div>
                 <div>
@@ -1645,7 +1660,7 @@ export function ChapterShortcutMirage({
                     RESULTS AT CUTOFF {threshold.toFixed(2)}
                   </span>
                   <span className="font-semibold text-[var(--verified)]">
-                    Balance (F1) {(activeSim.confusion.f1 * 100).toFixed(1)}%
+                    Match Balance {(activeSim.confusion.f1 * 100).toFixed(1)}%
                   </span>
                 </div>
 
@@ -1977,7 +1992,7 @@ export function ChapterShortcutMirage({
                   </div>
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                      Fair Detector Dist
+                      Fair Check Distance
                     </div>
                     <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--telemetry)]">
                       {selectedPair.ortho_k32_score.toFixed(4)}
@@ -2028,7 +2043,9 @@ export function ChapterShortcutMirage({
                               )}
                             </div>
                             <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
-                              {a.note}
+                              {a.is_seeded && SEEDED_NOTE_PLAIN[a.pair_id]
+                                ? SEEDED_NOTE_PLAIN[a.pair_id]
+                                : a.note}
                             </p>
                           </div>
                           {!a.is_seeded && (
@@ -2145,7 +2162,7 @@ export function ChapterShortcutMirage({
                     score {Number(r.computed_auc).toFixed(3)}
                   </span>
                   <span className="hidden tabular-nums text-[var(--ink-3)] sm:inline">
-                    {r.tp}/{r.fp}/{r.tn}/{r.fn}
+                    {r.tp} caught · {r.fp} false alarms
                   </span>
                   <span
                     className="text-[10px] font-bold"

@@ -53,21 +53,21 @@ const HERO_MODES: Array<{
     label: "Healthy (70.9%)",
     metric: "70.9% space used",
     tone: "var(--verified)",
-    caption: "Outputs spread across dimensions · 0.536 vision match",
+    caption: "Outputs use full 3D space · 0.536 vision match",
   },
   {
     id: "collapsed",
     label: "Collapsed (9.2%)",
     metric: "99.5% on 1 line",
     tone: "var(--signal)",
-    caption: "Hidden collapse · loss fell while outputs flattened to 1 line",
+    caption: "Hidden collapse · training error fell while outputs flattened to 1 line",
   },
   {
     id: "mirage",
     label: "Shortcut (0.947)",
     metric: "99.4% false alarm",
     tone: "var(--amber)",
-    caption: "Contradictions sit closer · classifier cheated by flipping rule",
+    caption: "Contradictions sit closer · classifier cheated by flipping the rule",
   },
 ];
 
@@ -323,7 +323,7 @@ function EvalLensInner({
       kicker: "FAKE HIGH SCORE",
       metric: "0.947 → 0.316",
       caption:
-        "Contradiction score plunged once we blocked a detector's shortcut",
+        "Score plunged from 0.947 to 0.316 on role swaps once shortcuts were blocked",
       tone: "var(--signal)",
     },
     {
@@ -332,7 +332,7 @@ function EvalLensInner({
       kicker: "TEXT-TO-VISION",
       metric: "0.536 vs 0.426",
       caption:
-        "Text-only JEPA-style encoder beat a same-compute LLM on visual concepts",
+        "Text-only meaning encoder (JEPA-style) beat a same-compute LLM on visual concepts",
       tone: "var(--verified)",
     },
     {

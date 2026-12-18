@@ -16,27 +16,27 @@ const METRIC_META: Record<
   { label: string; short: string; desc: string; max: number }
 > = {
   cknna_10: {
-    label: "Neighbor Match (CKNNA@10)",
+    label: "Neighbor Match",
     short: "Neighbor Match",
-    desc: "Checks whether captions near each other in text space match photos near each other in the DINOv2 vision model (500 held-out image-caption pairs).",
+    desc: "Checks whether captions near each other in text space match photos near each other in the DINOv2 image model (500 held-out photo-caption pairs).",
     max: 0.6,
   },
   linear_cka: {
-    label: "Global Shape (Linear CKA)",
+    label: "Global Shape",
     short: "Global Shape",
-    desc: "Measures how closely the text model's overall map of all 500 scenes matches the vision model's layout.",
+    desc: "Measures how closely the text model's overall map of all 500 scenes matches the image model's layout.",
     max: 0.5,
   },
   mknn_10: {
-    label: "Top-10 Overlap (mKNN@10)",
+    label: "Top-10 Overlap",
     short: "Top-10 Overlap",
-    desc: "Direct share of overlapping items between a photo's 10 closest vision neighbors and its caption's 10 closest text neighbors.",
+    desc: "Direct share of overlapping items between a photo's 10 closest image neighbors and its caption's 10 closest text neighbors.",
     max: 0.3,
   },
   i2t_r5_k500: {
-    label: "Photo→Text Top-5 (500 pairs)",
+    label: "Photo→Text Top-5",
     short: "Photo→Text Top-5",
-    desc: "Given a photo, how often a simple linear bridge trained on 500 pairs retrieves the exact caption within the top 5 results (Recall@5).",
+    desc: "Given a photo, how often a tiny linear bridge trained on 500 pairs ranks the exact caption inside its top 5 results.",
     max: 0.42,
   },
 };
@@ -53,25 +53,25 @@ const AUTOPSY_STAGES = [
     alpha: 0.65,
     status: "warn" as const,
     detail:
-      "Our first compact JEPA-style text encoder (no next-word prediction, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
+      "Our first compact JEPA-style text encoder (predicting sentence meaning instead of next words, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
   },
   {
     id: 1,
     tag: "Stage 02 · Hidden Collapse",
-    short: "8L Collapse",
-    title: "Scaling Up (6L → 8L) Silently Broke Alignment",
+    short: "8-Layer Collapse",
+    title: "Scaling Up (6 → 8 Layers) Silently Broke Alignment",
     erank: 9.16,
     cknna: 0.042,
     corr: -0.408,
     alpha: 2.45,
     status: "fail" as const,
     detail:
-      "Training loss fell smoothly, so dashboards looked healthy. Inspecting the saved model uncovered two hidden bugs: 99.5% of output variation collapsed onto a single straight line (9.2% space used), while over-aggressive normalization pushed pieces of the same sentence apart (−0.408 correlation).",
+      "Training error (loss) fell smoothly, so dashboards looked healthy. Inspecting the saved model uncovered two hidden bugs: 99.5% of output variation collapsed onto a single straight line (9.2% space used), while an over-aggressive scaling bug pushed pieces of the same sentence apart (−0.408 correlation).",
   },
   {
     id: 2,
     tag: "Stage 03 · Bug Fixed",
-    short: "8L Fixed",
+    short: "8-Layer Fixed",
     title: "Healthy Spread Restored → +11 Pts Over Causal LLM",
     erank: 70.9,
     cknna: 0.536,
@@ -79,7 +79,7 @@ const AUTOPSY_STAGES = [
     alpha: 0.095,
     status: "pass" as const,
     detail:
-      "Fixing the regularization bug and adding a light sentence-level prediction goal (still no next-word training and 0 images) lifted usable output space from 9.2% → 70.9%, made the bigger 8-layer model beat the 6-layer one, and outperformed a compute-matched Causal LLM on every vision test (0.536 vs 0.426).",
+      "Fixing the scaling bug and adding a lightweight sentence-level training check (still no next-word training and 0 images) lifted usable output space from 9.2% → 70.9%, made the bigger 8-layer model beat the 6-layer one, and outperformed a compute-matched Causal LLM on every vision test (0.536 vs 0.426).",
   },
 ];
 
@@ -125,8 +125,8 @@ const MODEL_ALIGNMENT_MATCHES: Record<
   }
 > = {
   jepa_v6_8l_fixed: {
-    label: "Compact JEPA-Style Text Encoder 8L (Fixed, 0 Images)",
-    short: "JEPA 8L Fixed",
+    label: "Compact JEPA-Style Text Encoder — 8 Layers (Fixed, 0 Images)",
+    short: "JEPA 8-Layer",
     cknna: 0.536,
     mknn: 0.2204,
     tone: "var(--verified)",
@@ -135,8 +135,8 @@ const MODEL_ALIGNMENT_MATCHES: Record<
       "7 of 10 visual concepts stay grouped together in text space — even though this model never saw a single image.",
   },
   ntp_6l_baseline: {
-    label: "Compute-Matched Causal LLM 6L (Same 37.65 PF Budget)",
-    short: "Causal LLM 6L",
+    label: "Compute-Matched Causal LLM — 6 Layers (37.65 PetaFLOPs)",
+    short: "Causal LLM",
     cknna: 0.426,
     mknn: 0.16,
     tone: "var(--amber)",
@@ -145,8 +145,8 @@ const MODEL_ALIGNMENT_MATCHES: Record<
       "Next-word prediction tends to cluster words that appear in similar phrasing, drifting away from 5 visual concepts.",
   },
   jepa_v5_8l_collapsed: {
-    label: "8L Collapsed Model (Before Fix · 9.2% Space Used)",
-    short: "8L Collapsed",
+    label: "8-Layer Collapsed Model (Before Fix · 9.2% Space Used)",
+    short: "Collapsed",
     cknna: 0.042,
     mknn: 0.0626,
     tone: "var(--signal)",
@@ -158,11 +158,11 @@ const MODEL_ALIGNMENT_MATCHES: Record<
 
 function shortRunName(id: string) {
   return id
-    .replace("jepa_v5_8l_collapsed", "JEPA 8L (Before Fix — Collapsed)")
-    .replace("jepa_v5_6l", "JEPA 6L (Early Prototype)")
-    .replace("ntp_6l_baseline", "Causal LLM 6L (Next-Word Baseline)")
-    .replace("jepa_v6_6l_fixed", "JEPA 6L (Fixed · Same Compute)")
-    .replace("jepa_v6_8l_fixed", "JEPA 8L (Fixed · 0 Images)")
+    .replace("jepa_v5_8l_collapsed", "JEPA 8-Layer (Before Fix — Collapsed)")
+    .replace("jepa_v5_6l", "JEPA 6-Layer (Early Prototype)")
+    .replace("ntp_6l_baseline", "Causal LLM 6-Layer (Next-Word Baseline)")
+    .replace("jepa_v6_6l_fixed", "JEPA 6-Layer (Fixed · Same Compute)")
+    .replace("jepa_v6_8l_fixed", "JEPA 8-Layer (Fixed · 0 Images)")
     .replace("control_tfidf", "Keyword Baseline (TF-IDF)");
 }
 
@@ -320,7 +320,9 @@ export function ChapterGroundingCollapse({
   const visualRegime: "fail" | "warn" | "pass" =
     effectiveErank < 18 ? "fail" : effectiveErank < 42 ? "warn" : "pass";
 
-  const activeHeadline = isManualScrub
+  const activeHeadline = autoBlooming
+    ? "Animating: 1-Line Collapse → Healthy Full Spread"
+    : isManualScrub
     ? visualRegime === "fail"
       ? "Collapsed to a Single Line (Manual Scrub)"
       : visualRegime === "warn"
@@ -371,28 +373,28 @@ export function ChapterGroundingCollapse({
       lines: [
         {
           id: "jepa_v6_8l_fixed",
-          label: "JEPA 8L Fixed",
+          label: "JEPA 8-Layer Fixed",
           color: "var(--verified)",
           dashed: false,
           points: getSeries("jepa_v6_8l_fixed"),
         },
         {
           id: "jepa_v6_6l_fixed",
-          label: "JEPA 6L Fixed",
+          label: "JEPA 6-Layer Fixed",
           color: "var(--telemetry)",
           dashed: false,
           points: getSeries("jepa_v6_6l_fixed"),
         },
         {
           id: "ntp_6l_baseline",
-          label: "Causal LLM 6L (Next-Word)",
+          label: "Causal LLM 6-Layer",
           color: "var(--amber)",
           dashed: true,
           points: getSeries("ntp_6l_baseline"),
         },
         {
           id: "jepa_v5_8l_collapsed",
-          label: "8L Collapsed",
+          label: "8-Layer Collapsed",
           color: "var(--signal)",
           dashed: false,
           points: getSeries("jepa_v5_8l_collapsed"),
@@ -463,20 +465,22 @@ export function ChapterGroundingCollapse({
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>SAME COMPUTE BUDGET (37.65 PF)</span>
+              <span>EQUAL COMPUTE (37.65 PETAFLOPS)</span>
             </div>
             <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
-              Loss went down. The outputs{" "}
+              Training error fell. Outputs{" "}
               <em className="italic text-[var(--verified)]">bloomed</em> only
               after debugging.
             </h2>
           </div>
           <p className="ch2-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            We tested how closely text-only models match a vision model (
-            <code className="font-mono text-xs">DINOv2</code>) on 500
-            photo-caption pairs — without ever showing them an image. Our
-            compact JEPA-style text encoder (no next-word prediction, 0 images)
-            beat a compute-matched Causal LLM by{" "}
+            We tested whether text-only models learn the same visual
+            relationships as an image model (
+            <code className="font-mono text-xs">DINOv2</code>) across 500
+            photo-caption pairs — without ever seeing a picture. Our compact
+            JEPA-style text encoder (predicting sentence meaning instead of next
+            words, 0 images) beat a compute-matched Causal LLM (standard
+            next-word predictor) by{" "}
             <strong className="font-semibold text-[var(--ink)]">
               +11.0 points (0.536 vs 0.426)
             </strong>{" "}
@@ -631,6 +635,9 @@ export function ChapterGroundingCollapse({
                     suffix="%"
                     className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
+                  <div className="mt-1 font-mono text-[9.5px] text-[var(--ink-3)]">
+                    higher = richer
+                  </div>
                 </div>
                 <div>
                   <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
@@ -641,6 +648,9 @@ export function ChapterGroundingCollapse({
                     decimals={3}
                     className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
+                  <div className="mt-1 font-mono text-[9.5px] text-[var(--ink-3)]">
+                    0–1 scale
+                  </div>
                 </div>
                 <div>
                   <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
@@ -652,6 +662,9 @@ export function ChapterGroundingCollapse({
                     signed
                     className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
+                  <div className="mt-1 font-mono text-[9.5px] text-[var(--ink-3)]">
+                    negative = broken
+                  </div>
                 </div>
               </div>
             </div>
@@ -802,7 +815,7 @@ export function ChapterGroundingCollapse({
             <div>
               <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <Eye className="h-3.5 w-3.5 text-[var(--verified)]" />
-                <span>HOW WE MEASURE IT · VISUAL NEIGHBOR OVERLAP (CKNNA@10)</span>
+                <span>HOW WE MEASURE IT · VISUAL NEIGHBOR OVERLAP</span>
               </div>
               <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
                 Do Vision &amp; Text Models Group the Same Concepts?
@@ -849,7 +862,7 @@ export function ChapterGroundingCollapse({
                 viewBox="0 0 680 302"
                 className="h-auto w-full select-none"
                 role="img"
-                aria-label="Cross-modal nearest-neighbor chord diagram between DINOv2 vision and text encoder"
+                aria-label="Diagram comparing nearest photo concepts in DINOv2 against nearest text captions"
               >
                 <text
                   x={18}
@@ -1146,7 +1159,7 @@ export function ChapterGroundingCollapse({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    FEW-SHOT BRIDGING · 10 TO 500 PAIRS
+                    SMALL-SAMPLE MATCHING · 10 TO 500 PAIRS
                   </div>
                   <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
                     Photo → Caption Search (Top-5 Hit Rate)
@@ -1169,12 +1182,19 @@ export function ChapterGroundingCollapse({
                   ))}
                 </div>
               </div>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--ink-2)]">
+                Train a tiny bridge on 10–500 photo-caption pairs (via a simple{" "}
+                <strong className="font-medium text-[var(--ink)]">Linear Fit</strong> or a
+                strict{" "}
+                <strong className="font-medium text-[var(--ink)]">Rotation Only</strong>),
+                then check how often the right caption lands in the top 5 out of 500.
+              </p>
 
               <svg
                 viewBox="0 0 380 215"
-                className="mt-5 h-auto w-full overflow-visible"
+                className="mt-4 h-auto w-full overflow-visible"
                 role="img"
-                aria-label="Few-shot cross-modal retrieval Image-to-Text Recall at 5 across k equals 10 to 500"
+                aria-label="Photo to caption Top-5 hit rate chart across 10 to 500 training pairs"
               >
                 {[0, 10, 20, 30, 40].map((v) => {
                   const y = round2(178 - (v / 40) * 154);
@@ -1209,7 +1229,7 @@ export function ChapterGroundingCollapse({
                       key={k}
                       role="button"
                       tabIndex={0}
-                      aria-label={`Inspect few-shot slice ${k}`}
+                      aria-label={`Inspect ${k.replace("k=", "")} training pairs`}
                       onClick={() => setActiveK(k)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -1289,7 +1309,7 @@ export function ChapterGroundingCollapse({
                   Results at {activeK.replace("k=", "")} pairs (
                   {projType === "ridge" ? "Linear Fit" : "Rotation Only"})
                 </span>
-                <span>Top-5 Hit · Median Rank</span>
+                <span>Top-5 Hit · Median Pos / 500</span>
               </div>
               <div className="mt-3 space-y-2 font-mono text-[11px]">
                 {fewShotSeries.lines.map((line) => {
@@ -1309,7 +1329,7 @@ export function ChapterGroundingCollapse({
                       <span className="tabular-nums text-[var(--ink)]">
                         <strong>{pt?.r5.toFixed(1)}%</strong>{" "}
                         <span className="text-[var(--ink-3)]">
-                          (rank {pt?.medRank})
+                          (#{pt?.medRank})
                         </span>
                       </span>
                     </div>

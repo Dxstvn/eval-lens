@@ -373,6 +373,9 @@ export function ChapterAgenticRetrieval({
   const abstainY = round2(dpBottom - boundaries.abstainOod * dpH);
   const emitX = round2(dpLeft + boundaries.emitConf * dpW);
   const toolX = round2(dpLeft + boundaries.toolConf * dpW);
+  const thinkW = toolX - dpLeft;
+  const toolW = emitX - toolX;
+  const emitW = dpRight - emitX;
 
   const probeX = round2(dpLeft + probePt.conf * dpW);
   const probeY = round2(dpBottom - probePt.ood * dpH);
@@ -468,12 +471,18 @@ export function ChapterAgenticRetrieval({
                 <span className="text-[var(--ink-3)]">/</span>
                 <span className="inline-flex items-center gap-1 text-[var(--telemetry)]">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  0.871 Unfamiliar-Input Detection
+                  0.871 Unfamiliar-Input Score (0–1)
                 </span>
               </div>
               <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
                 Cost-Aware Agent Routing: When to Answer, Call a Tool, or Escalate
               </h3>
+              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--ink-2)]">
+                When wrong answers carry heavy stakes (default 4×), blindly
+                guessing loses value overall. A cost-aware router shifts
+                borderline requests to tool checks or escalation — keeping net
+                value at 100% while fixed cutoff rules go negative (−8.7%).
+              </p>
             </div>
             <div className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[var(--ink-2)]">
               Net Value:{" "}
@@ -637,26 +646,31 @@ export function ChapterAgenticRetrieval({
                     Escalate / Decline (Safety Guard)
                   </text>
                   <text
-                    x={dpLeft + 8}
+                    x={round2(dpLeft + thinkW / 2)}
                     y={dpBottom - 10}
+                    textAnchor="middle"
                     fill="var(--amber)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
-                    Think More
+                    {thinkW < 64 ? "Think" : "Think More"}
                   </text>
                   <text
-                    x={toolX + 8}
+                    x={round2(toolX + toolW / 2)}
                     y={dpBottom - 10}
+                    textAnchor="middle"
                     fill="var(--telemetry)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
-                    Call Tool
+                    {toolW < 64 ? "Tool" : "Call Tool"}
                   </text>
                   <text
-                    x={Math.min(dpRight - 44, emitX + 8)}
+                    x={round2(emitX + emitW / 2)}
                     y={dpBottom - 10}
+                    textAnchor="middle"
                     fill="var(--verified)"
-                    className="font-mono text-[9px] font-bold uppercase"
+                    className={`font-mono font-bold uppercase ${
+                      emitW < 48 ? "text-[8px]" : "text-[9px]"
+                    }`}
                   >
                     Answer
                   </text>
@@ -777,7 +791,7 @@ export function ChapterAgenticRetrieval({
                     fill="var(--ink-3)"
                     className="font-mono text-[9.5px] uppercase tracking-[0.14em]"
                   >
-                    Unfamiliarity / Risk (OOD)
+                    Unfamiliarity Risk (Out-of-Scope)
                   </text>
                 </svg>
               </div>

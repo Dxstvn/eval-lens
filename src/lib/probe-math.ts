@@ -171,7 +171,7 @@ export function simulateProbe(
 
   const explanation =
     mode === "linear_shortcut"
-      ? "MAJOR FALSE ALARM: The unconstrained classifier cheated by learning a backwards rule ('closer together = contradiction'). When given two exact copies of the same sentence (distance = 0.000), it flags a 99.4% chance of contradiction!"
+      ? "MAJOR FALSE ALARM: The shortcut classifier cheated by learning a backwards rule ('closer together = contradiction'). When given two exact copies of the same sentence (distance = 0.000), it flags a 99.4% chance of contradiction!"
       : mode === "raw_cosine"
       ? "Identical sentences cleanly score 0.0% risk, but raw embedding distance ranks the rest of the dataset backwards (0.063 score) because 1-word contradictions sit closer together than reworded sentences."
       : "The fair classifier enforces a strict sanity rule: zero distance always scores 0.0% risk. Blocking the shortcut reveals the embedding's real ceiling (0.612 overall, and just 0.316 on role swaps — worse than a coin flip).";
