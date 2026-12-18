@@ -76,6 +76,14 @@ const CATEGORY_LABELS: Record<PairCategory, string> = {
   paraphrase: "Paraphrase",
 };
 
+const CATEGORY_FILTER_LABELS: Record<PairCategory, string> = {
+  negation: "Negation",
+  numeric: "Numeric",
+  entity_swap: "Role Swap",
+  temporal_causal: "Temporal",
+  paraphrase: "Paraphrase",
+};
+
 const TAG_META: Record<
   AnnotationTag,
   { label: string; style: React.CSSProperties }
@@ -214,8 +222,12 @@ export function ChapterShortcutMirage({
 
   const [serverSim, setServerSim] = useState<ProbeSimulationResult | null>(null);
   const [simSyncing, setSimSyncing] = useState(false);
+  const [simWarning, setSimWarning] = useState<string | null>(null);
   const [savingRun, setSavingRun] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [savedRuns, setSavedRuns] = useState<StressTestRun[]>(initialSavedRuns);
 
   const [annotations, setAnnotations] =
@@ -223,25 +235,51 @@ export function ChapterShortcutMirage({
   const [annTag, setAnnTag] = useState<AnnotationTag>("clinical_critical");
   const [annAuthor, setAnnAuthor] = useState<string>("");
   const [annNote, setAnnNote] = useState<string>("");
-  const [annStatus, setAnnStatus] = useState<string | null>(null);
+  const [annStatus, setAnnStatus] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [annSubmitting, setAnnSubmitting] = useState(false);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const simSeqRef = useRef(0);
+  const simAbortRef = useRef<AbortController | null>(null);
+  const pairsSeqRef = useRef(0);
+  const pairsAbortRef = useRef<AbortController | null>(null);
   const hasMountedSim = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+      simAbortRef.current?.abort();
+      pairsAbortRef.current?.abort();
+    };
+  }, []);
 
   const queryFilteredPairs = useCallback(
     async (cat: string, clinical: boolean, q: string) => {
+      pairsAbortRef.current?.abort();
+      const controller = new AbortController();
+      pairsAbortRef.current = controller;
+      const seq = ++pairsSeqRef.current;
+
       const params = new URLSearchParams();
       if (cat !== "all") params.set("category", cat);
       if (clinical) params.set("domain", "medicine");
       if (q.trim()) params.set("search", q.trim());
       params.set("sort", "cosine_desc");
-      const res = await tracedFetch<{ pairs: EvalPair[] }>(
-        `/api/pairs?${params.toString()}`
-      );
-      if (res.ok) {
-        setPairs(res.data.pairs);
+      try {
+        const res = await tracedFetch<{ pairs: EvalPair[] }>(
+          `/api/pairs?${params.toString()}`,
+          { signal: controller.signal }
+        );
+        if (seq === pairsSeqRef.current && res.ok && Array.isArray(res.data.pairs)) {
+          setPairs(res.data.pairs);
+        }
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
       }
     },
     [tracedFetch]
@@ -278,30 +316,51 @@ export function ChapterShortcutMirage({
       ? serverSim
       : instantSim;
 
-  // Debounced live HTTPS API call on interactive state change
+  // Debounced live HTTPS API call on interactive state change with AbortController + sequence guard
   useEffect(() => {
-    // Skip duplicate call on very first SSR hydration until user interacts or after short settle
     const delay = hasMountedSim.current ? 280 : 650;
     hasMountedSim.current = true;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
+      simAbortRef.current?.abort();
+      const controller = new AbortController();
+      simAbortRef.current = controller;
+      const seq = ++simSeqRef.current;
+
       setSimSyncing(true);
+      setSimWarning(null);
       try {
-        const res = await tracedFetch<ProbeSimulationResult>(
-          "/api/probes/simulate",
-          {
-            method: "POST",
-            body: {
-              mode,
-              threshold,
-              includeIdenticalTest: includeIdentical,
-              persist: false,
-            },
-          }
-        );
-        if (res.ok) setServerSim(res.data);
+        const res = await tracedFetch<
+          ProbeSimulationResult & { error?: string; retryAfterSec?: number }
+        >("/api/probes/simulate", {
+          method: "POST",
+          signal: controller.signal,
+          body: {
+            mode,
+            threshold,
+            includeIdenticalTest: includeIdentical,
+            persist: false,
+          },
+        });
+        if (seq !== simSeqRef.current) return;
+        if (res.ok) {
+          setServerSim(res.data);
+        } else if (res.status === 429) {
+          setSimWarning(
+            `Rate limited (429)${res.data.retryAfterSec ? ` · retry in ${res.data.retryAfterSec}s` : ""}`
+          );
+        } else {
+          setSimWarning(`API ${res.status}`);
+        }
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        if (seq === simSeqRef.current) {
+          setSimWarning("Offline · local math active");
+        }
       } finally {
-        setSimSyncing(false);
+        if (seq === simSeqRef.current) {
+          setSimSyncing(false);
+        }
       }
     }, delay);
     return () => {
@@ -318,26 +377,41 @@ export function ChapterShortcutMirage({
     setSavingRun(true);
     setSaveMessage(null);
     try {
-      const res = await tracedFetch<ProbeSimulationResult>(
-        "/api/probes/simulate",
-        {
-          method: "POST",
-          body: {
-            mode,
-            threshold,
-            includeIdenticalTest: includeIdentical,
-            persist: true,
-          },
-        }
-      );
+      const res = await tracedFetch<
+        ProbeSimulationResult & { error?: string; retryAfterSec?: number }
+      >("/api/probes/simulate", {
+        method: "POST",
+        body: {
+          mode,
+          threshold,
+          includeIdenticalTest: includeIdentical,
+          persist: true,
+        },
+      });
       if (res.ok && res.data.savedRun) {
         setServerSim(res.data);
         setSavedRuns((prev) => [res.data.savedRun!, ...prev].slice(0, 10));
-        setSaveMessage("Persisted to Postgres (201)");
-        setTimeout(() => setSaveMessage(null), 3000);
+        setSaveMessage({
+          kind: "success",
+          text: "Persisted to Postgres (201)",
+        });
+        setTimeout(() => setSaveMessage(null), 3200);
+      } else if (res.status === 429) {
+        setSaveMessage({
+          kind: "error",
+          text: `Rate limited (429)${res.data.retryAfterSec ? ` · retry in ${res.data.retryAfterSec}s` : ""}`,
+        });
       } else {
-        setSaveMessage(`API status ${res.status}`);
+        setSaveMessage({
+          kind: "error",
+          text: res.data.error ?? `Save rejected (${res.status})`,
+        });
       }
+    } catch {
+      setSaveMessage({
+        kind: "error",
+        text: "Network error — could not persist run",
+      });
     } finally {
       setSavingRun(false);
     }
@@ -359,6 +433,14 @@ export function ChapterShortcutMirage({
 
   const hoveredPair = hoveredPairId ? pairLookup.get(hoveredPairId) ?? null : null;
 
+  const annotationCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const a of annotations) {
+      counts.set(a.pair_id, (counts.get(a.pair_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [annotations]);
+
   const selectedAnnotations = useMemo(
     () => annotations.filter((a) => a.pair_id === selectedPair?.id),
     [annotations, selectedPair]
@@ -373,6 +455,7 @@ export function ChapterShortcutMirage({
       const res = await tracedFetch<{
         annotation?: AuditAnnotation;
         error?: string;
+        retryAfterSec?: number;
         issues?: Array<{ path: string; message: string }>;
       }>("/api/annotations", {
         method: "POST",
@@ -386,26 +469,59 @@ export function ChapterShortcutMirage({
       if (res.ok && res.data.annotation) {
         setAnnotations((prev) => [res.data.annotation!, ...prev]);
         setAnnNote("");
-        setAnnStatus("Saved to PostgreSQL · 201 Created");
+        setAnnStatus({
+          kind: "success",
+          text: "Saved to PostgreSQL · 201 Created",
+        });
+      } else if (res.status === 429) {
+        setAnnStatus({
+          kind: "error",
+          text: `Rate limited (429)${res.data.retryAfterSec ? ` — retry in ${res.data.retryAfterSec}s` : ""}`,
+        });
       } else {
         const msg =
           res.data.issues?.[0]?.message ??
           res.data.error ??
           "Validation failed";
-        setAnnStatus(`Rejected (${res.status}): ${msg}`);
+        setAnnStatus({
+          kind: "error",
+          text: `Rejected (${res.status}): ${msg}`,
+        });
       }
+    } catch {
+      setAnnStatus({
+        kind: "error",
+        text: "Network error — could not save annotation",
+      });
     } finally {
       setAnnSubmitting(false);
     }
   };
 
   const handleDeleteAnnotation = async (id: string) => {
-    const res = await tracedFetch<{ deleted?: boolean }>(
-      `/api/annotations/${id}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+    setAnnStatus(null);
+    try {
+      const res = await tracedFetch<{ deleted?: boolean; error?: string }>(
+        `/api/annotations/${id}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setAnnotations((prev) => prev.filter((a) => a.id !== id));
+        setAnnStatus({
+          kind: "success",
+          text: "Removed guest note · 200 OK",
+        });
+      } else {
+        setAnnStatus({
+          kind: "error",
+          text: `Delete rejected (${res.status}): ${res.data.error ?? "Protected record"}`,
+        });
+      }
+    } catch {
+      setAnnStatus({
+        kind: "error",
+        text: "Network error — could not delete annotation",
+      });
     }
   };
 
@@ -415,9 +531,9 @@ export function ChapterShortcutMirage({
     return m;
   }, [activeSim.scoredPairs]);
 
-  // 2D Semantic Space coordinate system (680 x 344) with dedicated top callout lane
-  const plotLeft = 56;
-  const plotRight = 648;
+  // 2D Semantic Space coordinate system (680 x 342) with clear left axis margin & top callout lane
+  const plotLeft = 66;
+  const plotRight = 652;
   const plotTop = 36;
   const plotBottom = 296;
   const plotW = plotRight - plotLeft;
@@ -487,11 +603,11 @@ export function ChapterShortcutMirage({
           className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
         >
           <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <span className="text-[var(--signal)]">01 / EMBEDDING GEOMETRY</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>SONAR-200 FROZEN 1024-D</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>75 EXACT PAIRS</span>
             </div>
             <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
@@ -635,6 +751,9 @@ export function ChapterShortcutMirage({
                 {simSyncing && (
                   <span className="text-[var(--telemetry)]">syncing API…</span>
                 )}
+                {simWarning && (
+                  <span className="text-[var(--amber)]">{simWarning}</span>
+                )}
               </div>
               <h3 className="mt-2.5 text-xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
                 2D Semantic Distance Plane &amp; Hyperplane Inversion Explorer
@@ -740,8 +859,22 @@ export function ChapterShortcutMirage({
                     {savingRun ? "Saving…" : "Save to PG 17"}
                   </button>
                   {saveMessage && (
-                    <span className="font-mono text-[11px] text-[var(--verified)]">
-                      {saveMessage}
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1 font-mono text-[11px]"
+                      style={{
+                        color:
+                          saveMessage.kind === "error"
+                            ? "var(--signal)"
+                            : "var(--verified)",
+                      }}
+                    >
+                      {saveMessage.kind === "error" ? (
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      )}
+                      {saveMessage.text}
                     </span>
                   )}
                 </div>
@@ -809,7 +942,7 @@ export function ChapterShortcutMirage({
                           strokeDasharray={tick === 0 ? undefined : "2 4"}
                         />
                         <text
-                          x={plotLeft - 10}
+                          x={plotLeft - 14}
                           y={y + 3.5}
                           textAnchor="end"
                           fill="var(--ink-3)"
@@ -924,11 +1057,11 @@ export function ChapterShortcutMirage({
                     PREDICTED CONTRADICTION (SCORE ≥ τ)
                   </text>
                   <text
-                    x={plotRight - 8}
-                    y={plotBottom - 36}
-                    textAnchor="end"
+                    x={mode === "linear_shortcut" ? plotLeft + 10 : plotRight - 8}
+                    y={plotBottom - 12}
+                    textAnchor={mode === "linear_shortcut" ? "start" : "end"}
                     fill="var(--verified)"
-                    opacity={0.9}
+                    opacity={0.95}
                     className="font-mono text-[9.5px] font-semibold tracking-[0.1em]"
                   >
                     PREDICTED SAFE / PARAPHRASE
@@ -946,10 +1079,21 @@ export function ChapterShortcutMirage({
                     return (
                       <g
                         key={pt.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${pt.id} (${pt.domain}, ${pt.is_contradiction ? "contradiction" : "paraphrase"}), cosine ${pt.cosine_similarity.toFixed(3)}, score ${pt.score.toFixed(3)}`}
                         onClick={() => setSelectedPairId(pt.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedPairId(pt.id);
+                          }
+                        }}
+                        onFocus={() => setHoveredPairId(pt.id)}
+                        onBlur={() => setHoveredPairId(null)}
                         onMouseEnter={() => setHoveredPairId(pt.id)}
                         onMouseLeave={() => setHoveredPairId(null)}
-                        className="cursor-pointer"
+                        className="cursor-pointer outline-none"
                       >
                         {isSelected && (
                           <motion.circle
@@ -1435,9 +1579,14 @@ export function ChapterShortcutMirage({
                   <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--telemetry)]">
                     LIVE SQL QUERY · GET /api/pairs
                   </div>
-                  <h3 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                    75-Pair Diagnostic Ledger ({pairs.length})
-                  </h3>
+                  <div className="mt-1 flex items-baseline gap-2.5">
+                    <h3 className="text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                      Diagnostic Pair Ledger
+                    </h3>
+                    <span className="font-mono text-xs tabular-nums text-[var(--ink-3)]">
+                      {pairs.length} / {initialPairs.length} rows
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1487,13 +1636,17 @@ export function ChapterShortcutMirage({
                         setCategoryFilter(cat);
                         queryFilteredPairs(cat, clinicalOnly, searchQuery);
                       }}
-                      className={`rounded-lg px-2.5 py-1 font-mono text-[11px] transition ${
+                      className={`rounded-lg px-2.5 py-1 font-mono text-[10.5px] transition ${
                         active
                           ? "bg-[var(--ink)] font-semibold text-[var(--bg)]"
                           : "bg-[var(--well)] text-[var(--ink-2)] hover:text-[var(--ink)]"
                       }`}
                     >
-                      {cat === "all" ? "All (75)" : CATEGORY_LABELS[cat]}
+                      {cat === "all"
+                        ? clinicalOnly
+                          ? "All Clinical"
+                          : "All (75)"
+                        : CATEGORY_FILTER_LABELS[cat]}
                     </button>
                   );
                 })}
@@ -1557,11 +1710,15 @@ export function ChapterShortcutMirage({
                             {p.category}
                           </span>
                           <span className="text-[var(--ink-3)]">{p.domain}</span>
-                          {(p.annotation_count ?? 0) > 0 && (
-                            <span className="rounded bg-[var(--amber-soft)] px-1.5 py-0.5 text-[var(--amber)]">
-                              {p.annotation_count} note
-                            </span>
-                          )}
+                          {(() => {
+                            const noteCount = annotationCountMap.get(p.id) ?? 0;
+                            if (noteCount <= 0) return null;
+                            return (
+                              <span className="rounded bg-[var(--amber-soft)] px-1.5 py-0.5 text-[var(--amber)]">
+                                {noteCount} {noteCount === 1 ? "note" : "notes"}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <p className="mt-1 truncate text-xs text-[var(--ink-2)]">
                           {p.sentence_a}
@@ -1647,7 +1804,7 @@ export function ChapterShortcutMirage({
                       </div>
                       <div className="p-3">
                         <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-                          Fair Dist (k=32)
+                          Fair Dist (<span className="normal-case">k=32</span>)
                         </div>
                         <div className="mt-1 text-base font-bold tabular-nums text-[var(--telemetry)]">
                           {selectedPair.ortho_k32_score.toFixed(4)}
@@ -1760,9 +1917,22 @@ export function ChapterShortcutMirage({
                         </button>
                       </div>
                       {annStatus && (
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--verified)]">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>{annStatus}</span>
+                        <div
+                          role="status"
+                          className="flex items-center gap-1.5 font-mono text-[11px]"
+                          style={{
+                            color:
+                              annStatus.kind === "error"
+                                ? "var(--signal)"
+                                : "var(--verified)",
+                          }}
+                        >
+                          {annStatus.kind === "error" ? (
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{annStatus.text}</span>
                         </div>
                       )}
                     </form>
@@ -1784,7 +1954,7 @@ export function ChapterShortcutMirage({
                   <thead className="border-b border-[var(--line)] text-[10px] uppercase text-[var(--ink-3)]">
                     <tr>
                       <th className="py-1.5 pr-4">Mode</th>
-                      <th className="py-1.5 pr-4">τ</th>
+                      <th className="py-1.5 pr-4 normal-case">τ</th>
                       <th className="py-1.5 pr-4">AUC</th>
                       <th className="py-1.5 pr-4">TP / FP / TN / FN</th>
                       <th className="py-1.5">Identical Pair</th>

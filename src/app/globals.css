@@ -9,6 +9,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Archival Gallery Paper — Light Theme */
   --bg: #f6f4ef;
   --surface: #ffffff;
@@ -17,8 +18,8 @@
   --well-deep: #e4e0d5;
 
   --ink: #11110f;
-  --ink-2: #525049;
-  --ink-3: #807d74;
+  --ink-2: #4b4942;
+  --ink-3: #5e5b54;
 
   --line: rgba(17, 17, 15, 0.1);
   --line-strong: rgba(17, 17, 15, 0.2);
@@ -47,6 +48,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Obsidian Optical Lab — Dark Theme */
   --bg: #060608;
   --surface: #0d0d11;
@@ -55,8 +57,8 @@
   --well-deep: #1c1c25;
 
   --ink: #f5f4f0;
-  --ink-2: #9d9b94;
-  --ink-3: #66645e;
+  --ink-2: #a9a7a0;
+  --ink-3: #8e8b83;
 
   --line: rgba(245, 244, 240, 0.09);
   --line-strong: rgba(245, 244, 240, 0.19);
@@ -178,4 +180,20 @@ input[type="range"].precision-slider::-moz-range-thumb {
 .slim-scroll::-webkit-scrollbar-thumb {
   background: var(--line-strong);
   border-radius: 999px;
+}
+
+/* Crisp keyboard accessibility focus indicator */
+:is(button, a, input, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--telemetry);
+  outline-offset: 2px;
+}
+
+/* Honor OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-pulse {
+    animation: none;
+  }
 }

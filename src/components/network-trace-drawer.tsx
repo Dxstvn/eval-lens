@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useTrace } from "@/lib/traced-fetch";
+import { copyTextSafely } from "@/lib/utils";
 import type { NetworkTraceEntry } from "@/lib/types";
 
 function buildCurlCommand(entry: NetworkTraceEntry): string {
@@ -33,17 +35,39 @@ function buildCurlCommand(entry: NetworkTraceEntry): string {
 export function NetworkTraceDrawer() {
   const { traces, drawerOpen, setDrawerOpen, clearTraces } = useTrace();
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<{
+    id: string;
+    ok: boolean;
+  } | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const focusTimer = setTimeout(() => closeBtnRef.current?.focus(), 40);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      clearTimeout(focusTimer);
+    };
+  }, [drawerOpen, setDrawerOpen]);
 
   const maxDuration = Math.max(
     60,
     ...traces.map((t) => t.durationMs)
   );
 
-  const handleCopy = (entry: NetworkTraceEntry) => {
-    navigator.clipboard.writeText(buildCurlCommand(entry));
-    setCopiedId(entry.id);
-    setTimeout(() => setCopiedId(null), 1600);
+  const handleCopy = async (entry: NetworkTraceEntry) => {
+    const ok = await copyTextSafely(buildCurlCommand(entry));
+    setCopyState({ id: entry.id, ok });
+    setTimeout(() => {
+      setCopyState((prev) => (prev?.id === entry.id ? null : prev));
+    }, 1800);
   };
 
   return (
@@ -58,6 +82,9 @@ export function NetworkTraceDrawer() {
             className="fixed inset-0 z-40 bg-black/55 backdrop-blur-xs"
           />
           <motion.aside
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trace-drawer-title"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
@@ -70,11 +97,14 @@ export function NetworkTraceDrawer() {
                   <Activity className="h-4 w-4" />
                 </span>
                 <div>
-                  <h2 className="text-sm font-semibold text-[var(--ink)]">
+                  <h2
+                    id="trace-drawer-title"
+                    className="text-sm font-semibold text-[var(--ink)]"
+                  >
                     HTTPS &amp; PostgreSQL Request Waterfall
                   </h2>
                   <p className="font-mono text-[11px] text-[var(--ink-3)]">
-                    Live Server-Timing headers, payloads &amp; copyable cURL
+                    Live Server-Timing headers, payloads &amp; copyable cURL · ESC to close
                   </p>
                 </div>
               </div>
@@ -90,6 +120,7 @@ export function NetworkTraceDrawer() {
                   </button>
                 )}
                 <button
+                  ref={closeBtnRef}
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close trace inspector"
@@ -238,11 +269,18 @@ export function NetworkTraceDrawer() {
                               onClick={() => handleCopy(entry)}
                               className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-mono text-[10.5px] font-medium text-[var(--ink)] transition hover:border-[var(--line-strong)]"
                             >
-                              {copiedId === entry.id ? (
-                                <>
-                                  <Check className="h-3 w-3 text-[var(--verified)]" />
-                                  Copied cURL
-                                </>
+                              {copyState?.id === entry.id ? (
+                                copyState.ok ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-[var(--verified)]" />
+                                    Copied cURL
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertTriangle className="h-3 w-3 text-[var(--signal)]" />
+                                    Copy failed
+                                  </>
+                                )
                               ) : (
                                 <>
                                   <Copy className="h-3 w-3" />

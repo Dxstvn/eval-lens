@@ -14,6 +14,7 @@ interface TraceContextValue {
     init?: {
       method?: "GET" | "POST" | "DELETE";
       body?: unknown;
+      signal?: AbortSignal;
     }
   ) => Promise<{ ok: boolean; status: number; data: T; trace: NetworkTraceEntry }>;
 }
@@ -30,12 +31,17 @@ export function TraceProvider({ children }: { children: React.ReactNode }) {
   const tracedFetch = useCallback(
     async <T = unknown,>(
       path: string,
-      init?: { method?: "GET" | "POST" | "DELETE"; body?: unknown }
+      init?: {
+        method?: "GET" | "POST" | "DELETE";
+        body?: unknown;
+        signal?: AbortSignal;
+      }
     ) => {
       const method = init?.method ?? "GET";
       const t0 = performance.now();
       const res = await fetch(path, {
         method,
+        signal: init?.signal,
         headers:
           init?.body !== undefined
             ? { "Content-Type": "application/json" }
@@ -43,7 +49,15 @@ export function TraceProvider({ children }: { children: React.ReactNode }) {
         body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
       });
       const durationMs = Number((performance.now() - t0).toFixed(1));
-      const data = (await res.json()) as T;
+      const rawText = await res.text();
+      let data: T;
+      try {
+        data = (rawText ? JSON.parse(rawText) : {}) as T;
+      } catch {
+        data = {
+          error: rawText.slice(0, 240) || `HTTP ${res.status}`,
+        } as T;
+      }
 
       const trace: NetworkTraceEntry = {
         id:

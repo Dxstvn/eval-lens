@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { motion, useScroll, useSpring } from "framer-motion";
+import { MotionConfig, motion, useScroll, useSpring } from "framer-motion";
 import {
   Activity,
   ArrowDown,
@@ -163,12 +163,13 @@ function EvalLensInner({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setDrawerOpen(false);
         setPaletteOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [setDrawerOpen]);
 
   // Scroll-spy via IntersectionObserver for quiet active chapter highlight
   useEffect(() => {
@@ -236,12 +237,19 @@ function EvalLensInner({
 
   return (
     <div className="relative min-h-screen bg-[var(--bg)] text-[var(--ink)] transition-colors duration-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--ink)] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:font-semibold focus:text-[var(--bg)]"
+      >
+        Skip to diagnostic chapters
+      </a>
+
       {/* Minimal Floating Top Instrument Bar */}
       <header
         className="sticky top-0 z-30 border-b border-[var(--line)] backdrop-blur-xl transition-colors duration-200"
         style={{ backgroundColor: "var(--nav-bg)" }}
       >
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-3 px-5 sm:px-8">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-8">
           {/* Identity */}
           <button
             type="button"
@@ -298,11 +306,14 @@ function EvalLensInner({
           </nav>
 
           {/* Right Action Cluster */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Cmd+K Command Trigger */}
             <button
               type="button"
-              onClick={() => setPaletteOpen(true)}
+              onClick={() => {
+                setDrawerOpen(false);
+                setPaletteOpen(true);
+              }}
               aria-label="Open command palette"
               className="hidden items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:inline-flex"
             >
@@ -313,11 +324,14 @@ function EvalLensInner({
             {/* Live API & PG Telemetry Trigger */}
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+              onClick={() => {
+                setPaletteOpen(false);
+                setDrawerOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:gap-2 sm:px-2.5 sm:py-1.5 sm:text-[11px]"
             >
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--verified)]" />
-              <Activity className="hidden h-3.5 w-3.5 text-[var(--verified)] sm:block" />
+              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--verified)]" />
+              <Activity className="hidden h-3.5 w-3.5 shrink-0 text-[var(--verified)] sm:block" />
               <span className="tabular-nums font-medium text-[var(--ink)]">
                 {latestTrace
                   ? `${latestTrace.status} · ${latestTrace.durationMs}ms`
@@ -335,7 +349,7 @@ function EvalLensInner({
               type="button"
               onClick={toggleTheme}
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -409,16 +423,16 @@ function EvalLensInner({
             className="max-w-4xl"
           >
             {/* Eyebrow Metadata */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <span className="inline-flex items-center gap-2 text-[var(--verified)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
                 LIVE DIAGNOSTIC MONOGRAPH
               </span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>75 REAL PAIRS</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>37.65 PF PARITY</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>SUPABASE POSTGRESQL 17</span>
             </div>
 
@@ -509,7 +523,7 @@ function EvalLensInner({
       </section>
 
       {/* UNIFIED SCROLL-CHOREOGRAPHED CHAPTERS */}
-      <main>
+      <main id="main-content">
         <ChapterShortcutMirage
           initialPairs={pairs}
           initialAnnotations={annotations}
@@ -590,8 +604,10 @@ function EvalLensInner({
 
 export function EvalLensShell(props: ShellProps) {
   return (
-    <TraceProvider>
-      <EvalLensInner {...props} />
-    </TraceProvider>
+    <MotionConfig reducedMotion="user">
+      <TraceProvider>
+        <EvalLensInner {...props} />
+      </TraceProvider>
+    </MotionConfig>
   );
 }

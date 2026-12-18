@@ -112,6 +112,20 @@ const NEIGHBOR_CONCEPTS = [
   "Park grass & leash",
 ];
 
+// Realistic lexical-only drift neighbors when local cross-modal geometry fails
+const DRIFT_CONCEPTS = [
+  "Sandcastle toy catalog",
+  "Tidal chart schedule",
+  "Plastic disc specs",
+  "Pet food ingredient",
+  "Lumber deck pricing",
+  "Hotel travel brochure",
+  "Marathon race splits",
+  "Board shop invoice",
+  "Car wash rinse cycle",
+  "Lawn care handbook",
+];
+
 // Matched neighborhood indices proportional to actual measured CKNNA@10 & mKNN@10 separation
 const MODEL_ALIGNMENT_MATCHES: Record<
   CompareModelKey,
@@ -190,17 +204,59 @@ export function ChapterGroundingCollapse({
   const [activeK, setActiveK] = useState<string>("k=500");
 
   const stage = AUTOPSY_STAGES[stageIdx];
-  const baseSpread = stageIdx === 1 ? 0.06 : stageIdx === 0 ? 0.38 : 1.0;
+  const baseSpread = stageIdx === 1 ? 0.0 : stageIdx === 0 ? 0.38 : 1.0;
   const spreadFactor = scrubOverride !== null ? scrubOverride : baseSpread;
-  // Interpolate alpha & eRank smoothly when dragging the continuous manifold scrubber
-  const effectiveAlpha =
-    scrubOverride !== null
-      ? round3(2.45 * Math.pow(0.095 / 2.45, scrubOverride))
-      : stage.alpha;
-  const effectiveErank =
-    scrubOverride !== null
-      ? round2(9.16 + scrubOverride * (70.9 - 9.16))
-      : stage.erank;
+  const isCustomScrub = scrubOverride !== null;
+
+  // Piecewise interpolation anchored strictly to the 3 real checkpoints:
+  // s=0.00 (8L Collapsed: 9.16% eRank, 0.042 CKNNA, -0.408 corr, alpha 2.45)
+  // s=0.38 (6L Initial:   19.9% eRank, 0.3233 CKNNA, -0.180 corr, alpha 0.65)
+  // s=1.00 (8L Cured:     70.9% eRank, 0.536 CKNNA, +0.086 corr, alpha 0.095)
+  const interp3 = (s: number, v0: number, vMid: number, v1: number) => {
+    const mid = 0.38;
+    if (s <= mid) {
+      const t = s / mid;
+      return v0 + (vMid - v0) * t;
+    }
+    const t = (s - mid) / (1 - mid);
+    return vMid + (v1 - vMid) * t;
+  };
+
+  const effectiveAlpha = isCustomScrub
+    ? round3(
+        spreadFactor <= 0.38
+          ? 2.45 * Math.pow(0.65 / 2.45, spreadFactor / 0.38)
+          : 0.65 * Math.pow(0.095 / 0.65, (spreadFactor - 0.38) / 0.62)
+      )
+    : stage.alpha;
+  const effectiveErank = isCustomScrub
+    ? round2(interp3(spreadFactor, 9.16, 19.9, 70.9))
+    : stage.erank;
+  const effectiveCknna = isCustomScrub
+    ? round3(interp3(spreadFactor, 0.042, 0.3233, 0.536))
+    : stage.cknna;
+  const effectiveCorr = isCustomScrub
+    ? round3(interp3(spreadFactor, -0.408, -0.18, 0.086))
+    : stage.corr;
+
+  const visualRegime: "fail" | "warn" | "pass" =
+    effectiveErank < 18 ? "fail" : effectiveErank < 42 ? "warn" : "pass";
+
+  const activeHeadline = isCustomScrub
+    ? visualRegime === "fail"
+      ? "1D Variance Collapse Regime (Interpolated Scrub)"
+      : visualRegime === "warn"
+      ? "Anisotropic Cone Regime (Interpolated Scrub)"
+      : "Full-Rank Isotropic Manifold (Interpolated Scrub)"
+    : stage.title;
+
+  const activeDetail = isCustomScrub
+    ? visualRegime === "fail"
+      ? "At low effective rank (<18%), variance collapses onto σ₁ while neighboring chunks anti-correlate, severing local DINOv2 neighborhood alignment. Click any Stage above to snap to exact measured checkpoints."
+      : visualRegime === "warn"
+      ? "Intermediate effective rank (18%–42%) preserves coarse global CKA structure, but rapid singular-value decay still compresses local k-NN fidelity. Click any Stage above to snap to measured checkpoints."
+      : "Healthy full-rank entropy (>42% eRank) restores isotropic geometry across dimensions, unlocking monotonic 6L → 8L cross-modal scaling. Click any Stage above to snap to measured checkpoints."
+    : stage.detail;
 
   const spectrumBars = useMemo(() => {
     return Array.from({ length: 28 }, (_, idx) => {
@@ -268,10 +324,38 @@ export function ChapterGroundingCollapse({
   }, [runs, projType]);
 
   const alignData = MODEL_ALIGNMENT_MATCHES[compareModel];
+
+  // Build exact 1-to-1 bijective target mapping for CKNNA@10 chords:
+  // matched i -> i; unmatched indices undergo a cyclic derangement strictly among unmatched slots
+  // so every right node receives exactly one chord (zero dangling or double-stacked nodes).
+  const chordMapping = useMemo(() => {
+    const matchedSet = new Set(alignData.matchedIndices);
+    const unmatched = NEIGHBOR_CONCEPTS.map((_, i) => i).filter(
+      (i) => !matchedSet.has(i)
+    );
+    const targetByLeft = new Map<number, number>();
+    const leftByRight = new Map<number, number>();
+    for (let i = 0; i < NEIGHBOR_CONCEPTS.length; i++) {
+      if (matchedSet.has(i)) {
+        targetByLeft.set(i, i);
+        leftByRight.set(i, i);
+      }
+    }
+    unmatched.forEach((leftIdx, pos) => {
+      const targetIdx =
+        unmatched.length > 1
+          ? unmatched[(pos + 1) % unmatched.length]
+          : leftIdx;
+      targetByLeft.set(leftIdx, targetIdx);
+      leftByRight.set(targetIdx, leftIdx);
+    });
+    return { matchedSet, targetByLeft, leftByRight };
+  }, [alignData]);
+
   const stageAccent =
-    effectiveErank < 18
+    visualRegime === "fail"
       ? "var(--signal)"
-      : effectiveErank < 42
+      : visualRegime === "warn"
       ? "var(--amber)"
       : "var(--verified)";
 
@@ -290,13 +374,13 @@ export function ChapterGroundingCollapse({
           className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
         >
           <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <span className="text-[var(--verified)]">
                 02 / CROSS-MODAL GROUNDING
               </span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>0 IMAGES SEEN</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>EXACT 37.65 PF PARITY (0.007% DIFF)</span>
             </div>
             <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
@@ -318,7 +402,7 @@ export function ChapterGroundingCollapse({
           {/* 3-Stage Stepper Header */}
           <div className="grid grid-cols-1 divide-y divide-[var(--line)] border-b border-[var(--line)] md:grid-cols-3 md:divide-x md:divide-y-0">
             {AUTOPSY_STAGES.map((s) => {
-              const active = stageIdx === s.id;
+              const active = !isCustomScrub && stageIdx === s.id;
               const tone =
                 s.status === "fail"
                   ? "var(--signal)"
@@ -421,9 +505,9 @@ export function ChapterGroundingCollapse({
                     x2={254}
                     y2={66}
                     stroke={stageAccent}
-                    strokeWidth={stageIdx === 1 ? 2 : 1}
-                    strokeDasharray={stageIdx === 1 ? undefined : "4 4"}
-                    opacity={stageIdx === 1 ? 0.7 : 0.3}
+                    strokeWidth={visualRegime === "fail" ? 2 : 1}
+                    strokeDasharray={visualRegime === "fail" ? undefined : "4 4"}
+                    opacity={visualRegime === "fail" ? 0.78 : 0.32}
                   />
                   <text
                     x={258}
@@ -511,7 +595,7 @@ export function ChapterGroundingCollapse({
                     CKNNA@10
                   </div>
                   <NumberTicker
-                    value={stage.cknna}
+                    value={effectiveCknna}
                     decimals={3}
                     className="mt-1 block text-lg font-bold"
                   />
@@ -521,9 +605,9 @@ export function ChapterGroundingCollapse({
                     Chunk Corr
                   </div>
                   <NumberTicker
-                    value={stage.corr}
+                    value={effectiveCorr}
                     decimals={3}
-                    prefix={stage.corr > 0 ? "+" : ""}
+                    prefix={effectiveCorr > 0 ? "+" : ""}
                     className="mt-1 block text-lg font-bold"
                   />
                 </div>
@@ -539,7 +623,7 @@ export function ChapterGroundingCollapse({
                       NORMALIZED SINGULAR-VALUE SPECTRUM (<span className="normal-case">σ₁ → σ₂₈</span>)
                     </div>
                     <h3 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                      {stage.title}
+                      {activeHeadline}
                     </h3>
                   </div>
                   <span
@@ -650,9 +734,9 @@ export function ChapterGroundingCollapse({
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-3)]">
                     <span>Dashed line: Cured 70.9% eRank target entropy</span>
                     <span>
-                      {stageIdx === 1
+                      {visualRegime === "fail"
                         ? "99.5% of representation variance collapsed into σ₁"
-                        : stageIdx === 0
+                        : visualRegime === "warn"
                         ? "Rapid spectral decay limits local k-NN fidelity"
                         : "Flat spectral tail unlocks monotonic 6L → 8L scaling"}
                     </span>
@@ -664,7 +748,7 @@ export function ChapterGroundingCollapse({
                 <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
                   Autopsy Note ·{" "}
                 </span>
-                {stage.detail}
+                {activeDetail}
               </div>
             </div>
           </div>
@@ -742,94 +826,154 @@ export function ChapterGroundingCollapse({
                     {alignData.short} Caption Neighbors
                   </text>
 
-                  {/* Alignment chords */}
+                  {/* 1-to-1 Bijective Cross-Modal Chords */}
                   {NEIGHBOR_CONCEPTS.map((concept, idx) => {
                     const yLeft = 40 + idx * 25.5;
-                    const matched = alignData.matchedIndices.includes(idx);
-                    // Matched nodes connect near-horizontally; unmatched drift away
-                    const targetIdx = matched
-                      ? idx
-                      : (idx * 3 + 4) % NEIGHBOR_CONCEPTS.length;
+                    const matched = chordMapping.matchedSet.has(idx);
+                    const targetIdx = chordMapping.targetByLeft.get(idx) ?? idx;
                     const yRight = 40 + targetIdx * 25.5;
                     const isHover = hoveredNeighbor === idx;
+                    const anyHovered = hoveredNeighbor !== null;
 
                     return (
-                      <g
-                        key={concept}
-                        onMouseEnter={() => setHoveredNeighbor(idx)}
-                        onMouseLeave={() => setHoveredNeighbor(null)}
-                        className="cursor-pointer"
-                      >
-                        <motion.path
-                          initial={false}
-                          animate={{
-                            d: `M 218 ${yLeft} C 330 ${yLeft}, 350 ${yRight}, 462 ${yRight}`,
-                            opacity: isHover
-                              ? 1
-                              : matched
-                              ? 0.78
-                              : 0.16,
+                      <motion.path
+                        key={`chord-${concept}`}
+                        initial={false}
+                        animate={{
+                          d: `M 218 ${yLeft} C 330 ${yLeft}, 350 ${yRight}, 462 ${yRight}`,
+                          opacity: isHover
+                            ? 1
+                            : anyHovered
+                            ? 0.14
+                            : matched
+                            ? 0.82
+                            : 0.34,
+                        }}
+                        transition={{ duration: 0.35 }}
+                        fill="none"
+                        stroke={matched ? alignData.tone : "var(--ink-3)"}
+                        strokeWidth={isHover ? 2.8 : matched ? 1.9 : 1.15}
+                        strokeDasharray={matched ? undefined : "4 4"}
+                      />
+                    );
+                  })}
+
+                  {/* Left Vision Nodes & Right Text Nodes */}
+                  {NEIGHBOR_CONCEPTS.map((concept, idx) => {
+                    const y = 40 + idx * 25.5;
+                    const leftMatched = chordMapping.matchedSet.has(idx);
+                    const isLeftHover = hoveredNeighbor === idx;
+                    const hoveredTargetIdx =
+                      hoveredNeighbor !== null
+                        ? chordMapping.targetByLeft.get(hoveredNeighbor)
+                        : null;
+                    const isRightTargetHover = hoveredTargetIdx === idx;
+                    const rightMatched = chordMapping.matchedSet.has(idx);
+                    const rightSourceLeft = chordMapping.leftByRight.get(idx) ?? idx;
+
+                    return (
+                      <g key={`nodes-${concept}`}>
+                        {/* Left vision node (interactive hover & keyboard focus) */}
+                        <g
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Vision neighbor ${idx + 1}: ${concept} — ${leftMatched ? "matched" : "drifted"}`}
+                          onMouseEnter={() => setHoveredNeighbor(idx)}
+                          onMouseLeave={() => setHoveredNeighbor(null)}
+                          onFocus={() => setHoveredNeighbor(idx)}
+                          onBlur={() => setHoveredNeighbor(null)}
+                          onClick={() =>
+                            setHoveredNeighbor((prev) => (prev === idx ? null : idx))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setHoveredNeighbor((prev) =>
+                                prev === idx ? null : idx
+                              );
+                            }
                           }}
-                          transition={{ duration: 0.4 }}
-                          fill="none"
-                          stroke={matched ? alignData.tone : "var(--ink-3)"}
-                          strokeWidth={isHover ? 2.8 : matched ? 1.9 : 1}
-                          strokeDasharray={matched ? undefined : "3 4"}
-                        />
-
-                        {/* Left vision node */}
-                        <rect
-                          x={16}
-                          y={yLeft - 10}
-                          width={198}
-                          height={20}
-                          rx={5}
-                          fill={isHover ? "var(--well-deep)" : "var(--well)"}
-                          stroke={matched ? alignData.tone : "var(--line)"}
-                          strokeOpacity={matched ? 0.5 : 1}
-                        />
-                        <text
-                          x={26}
-                          y={yLeft + 3.5}
-                          fill="var(--ink)"
-                          className="font-mono text-[10px]"
+                          className="cursor-pointer outline-none"
                         >
-                          v{idx + 1} · {concept}
-                        </text>
-                        <circle
-                          cx={218}
-                          cy={yLeft}
-                          r={3.5}
-                          fill={matched ? alignData.tone : "var(--ink-3)"}
-                        />
+                          <rect
+                            x={16}
+                            y={y - 10}
+                            width={198}
+                            height={20}
+                            rx={5}
+                            fill={isLeftHover ? "var(--well-deep)" : "var(--well)"}
+                            stroke={
+                              isLeftHover
+                                ? "var(--ink)"
+                                : leftMatched
+                                ? alignData.tone
+                                : "var(--line)"
+                            }
+                            strokeOpacity={isLeftHover ? 1 : leftMatched ? 0.55 : 1}
+                          />
+                          <text
+                            x={26}
+                            y={y + 3.5}
+                            fill="var(--ink)"
+                            className="font-mono text-[10px]"
+                          >
+                            v{idx + 1} · {concept}
+                          </text>
+                          <circle
+                            cx={218}
+                            cy={y}
+                            r={isLeftHover ? 4.5 : 3.5}
+                            fill={leftMatched ? alignData.tone : "var(--ink-3)"}
+                          />
+                        </g>
 
-                        {/* Right text node */}
-                        <rect
-                          x={466}
-                          y={yLeft - 10}
-                          width={198}
-                          height={20}
-                          rx={5}
-                          fill="var(--well)"
-                          stroke={matched ? alignData.tone : "var(--line)"}
-                          strokeOpacity={matched ? 0.5 : 1}
-                        />
-                        <text
-                          x={476}
-                          y={yLeft + 3.5}
-                          fill={matched ? "var(--ink)" : "var(--ink-3)"}
-                          className="font-mono text-[10px]"
+                        {/* Right text node (interactive hover links back to its source vision node) */}
+                        <g
+                          onMouseEnter={() => setHoveredNeighbor(rightSourceLeft)}
+                          onMouseLeave={() => setHoveredNeighbor(null)}
+                          className="cursor-pointer"
                         >
-                          {matched
-                            ? `t${idx + 1} · ${concept}`
-                            : `t${idx + 1} · Lexical drift`}
-                        </text>
-                        <circle
-                          cx={462}
-                          cy={yLeft}
-                          r={3.5}
-                          fill={matched ? alignData.tone : "var(--ink-3)"}
-                        />
+                          <rect
+                            x={466}
+                            y={y - 10}
+                            width={198}
+                            height={20}
+                            rx={5}
+                            fill={
+                              isRightTargetHover ? "var(--well-deep)" : "var(--well)"
+                            }
+                            stroke={
+                              isRightTargetHover
+                                ? "var(--ink)"
+                                : rightMatched
+                                ? alignData.tone
+                                : "var(--line)"
+                            }
+                            strokeOpacity={
+                              isRightTargetHover ? 1 : rightMatched ? 0.55 : 1
+                            }
+                          />
+                          <text
+                            x={476}
+                            y={y + 3.5}
+                            fill={
+                              rightMatched || isRightTargetHover
+                                ? "var(--ink)"
+                                : "var(--ink-3)"
+                            }
+                            className="font-mono text-[10px]"
+                          >
+                            {rightMatched
+                              ? `t${idx + 1} · ${concept}`
+                              : `t${idx + 1} · ${DRIFT_CONCEPTS[idx]}`}
+                          </text>
+                          <circle
+                            cx={462}
+                            cy={y}
+                            r={isRightTargetHover ? 4.5 : 3.5}
+                            fill={rightMatched ? alignData.tone : "var(--ink-3)"}
+                          />
+                        </g>
                       </g>
                     );
                   })}
@@ -1026,8 +1170,17 @@ export function ChapterGroundingCollapse({
                   return (
                     <g
                       key={k}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Inspect few-shot slice ${k}`}
                       onClick={() => setActiveK(k)}
-                      className="cursor-pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setActiveK(k);
+                        }
+                      }}
+                      className="cursor-pointer outline-none"
                     >
                       {isSelectedK && (
                         <line
@@ -1097,7 +1250,7 @@ export function ChapterGroundingCollapse({
             <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--well)]/50 p-3.5">
               <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                 <span>
-                  Slice Readout @ {activeK} ({projType})
+                  Slice Readout @ <span className="normal-case">{activeK}</span> ({projType})
                 </span>
                 <span>R@5 · Med Rank</span>
               </div>

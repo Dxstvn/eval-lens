@@ -99,13 +99,13 @@ const RETRIEVAL_ARM_DEMO: Record<
     topChunkScore: "0.94 dense · ECHO HIJACK",
     topChunkIsNeedle: false,
     explanation:
-      "8 duplicated boundary tokens ('Priority-1 SLA breach liability schedule section') appear in both Chunk 2 and Chunk 3, producing near-1.0 self-similarity that hijacks dense Rank #1 away from the true JSON value.",
+      "Sliding 8-token overlap copies boundary phrases across adjacent splits — giving Chunk 2 double 'Priority-1 SLA' overlap phrases that produce near-1.0 self-similarity and hijack dense Rank #1 away from Chunk 3's true JSON value.",
     chunks: [
       {
         id: "c1",
         label: "Chunk 01 · tokens 1–128",
-        text: 'agreement_id: "MSA-2026-09" · Section 1: General Definitions & Priority-1 SLA Scope for governed enterprise workloads.',
-        overlapTail: "Priority-1 SLA breach liability schedule section",
+        text: 'agreement_id: "MSA-2026-09" · Section 1: General Definitions & enterprise inference latency tiers governed under this master agreement.',
+        overlapTail: "Priority-1 SLA uptime reporting schedule and governance",
         rank: 2,
         score: "0.86",
         tag: "ECHO TAIL",
@@ -113,9 +113,9 @@ const RETRIEVAL_ARM_DEMO: Record<
       {
         id: "c2",
         label: "Chunk 02 · tokens 121–248 (8-tok overlap)",
-        overlapLead: "Priority-1 SLA breach liability schedule section",
+        overlapLead: "Priority-1 SLA uptime reporting schedule and governance",
         text: "Note: Quarterly compliance reviews verify uptime reporting cadence and audit log retention across regional replicas.",
-        overlapTail: "Priority-1 SLA breach liability schedule section",
+        overlapTail: "Priority-1 SLA breach liability indemnity cap schedule",
         rank: 1,
         score: "0.94",
         tag: "HIJACKED RANK #1",
@@ -123,7 +123,7 @@ const RETRIEVAL_ARM_DEMO: Record<
       {
         id: "c3",
         label: "Chunk 03 · tokens 241–312 (True Needle)",
-        overlapLead: "Priority-1 SLA breach liability schedule section",
+        overlapLead: "Priority-1 SLA breach liability indemnity cap schedule",
         text: '{ "priority_tier": "P1", "maximum_indemnity_cap_usd": 250000, "escalation_window_min": 15 }',
         isNeedle: true,
         rank: 3,
@@ -292,13 +292,13 @@ export function ChapterAgenticRetrieval({
           className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
         >
           <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <span className="text-[var(--amber)]">
                 03 / AGENTIC SAFETY &amp; RETRIEVAL
               </span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>124 EPISODES</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>36 LONG-DOC RECORDS</span>
             </div>
             <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
@@ -504,15 +504,20 @@ export function ChapterAgenticRetrieval({
                     return (
                       <circle
                         key={ep.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${ep.id} (${ep.domain}), confidence ${(ep.conf * 100).toFixed(0)}%, OOD risk ${(ep.ood * 100).toFixed(0)}%, routed to ${act}`}
                         cx={cx}
                         cy={cy}
                         r={isHover ? 6.2 : 4.5}
                         fill={dotColor}
-                        stroke="var(--surface)"
+                        stroke={isHover ? "var(--ink)" : "var(--surface)"}
                         strokeWidth={1.5}
                         onMouseEnter={() => setHoveredEpId(ep.id)}
                         onMouseLeave={() => setHoveredEpId(null)}
-                        className="cursor-pointer"
+                        onFocus={() => setHoveredEpId(ep.id)}
+                        onBlur={() => setHoveredEpId(null)}
+                        className="cursor-pointer outline-none"
                       >
                         <title>{`${ep.id} (${ep.domain}) · conf ${(ep.conf * 100).toFixed(0)}% · ood ${(ep.ood * 100).toFixed(0)}% → ${act.toUpperCase()}`}</title>
                       </circle>

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -16,6 +17,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { useTrace } from "@/lib/traced-fetch";
+import { copyTextSafely } from "@/lib/utils";
 
 interface HealthPayload {
   status: string;
@@ -239,7 +241,7 @@ export function ChapterSystemsStack({
   const [activePresetId, setActivePresetId] = useState<string>("health");
   const [selectedTableId, setSelectedTableId] = useState<string>("eval_pairs");
   const [running, setRunning] = useState(false);
-  const [copiedCurl, setCopiedCurl] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [lastResult, setLastResult] = useState<{
     status: number;
     durationMs: number;
@@ -248,16 +250,31 @@ export function ChapterSystemsStack({
     cacheControl: string | null;
     data: unknown;
   } | null>(null);
+  const presetSeqRef = useRef(0);
+  const presetAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      presetAbortRef.current?.abort();
+    };
+  }, []);
 
   const runPreset = useCallback(
     async (preset: (typeof SYSTEM_PRESETS)[number]) => {
+      presetAbortRef.current?.abort();
+      const controller = new AbortController();
+      presetAbortRef.current = controller;
+      const seq = ++presetSeqRef.current;
+
       setActivePresetId(preset.id);
       setRunning(true);
       try {
         const res = await tracedFetch(preset.path, {
           method: preset.method,
           body: preset.body,
+          signal: controller.signal,
         });
+        if (seq !== presetSeqRef.current) return;
         setLastResult({
           status: res.status,
           durationMs: res.trace.durationMs,
@@ -269,8 +286,22 @@ export function ChapterSystemsStack({
         if (preset.id === "health" && res.ok) {
           setHealth(res.data as HealthPayload);
         }
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        if (seq === presetSeqRef.current) {
+          setLastResult({
+            status: 0,
+            durationMs: 0,
+            serverTiming: null,
+            requestId: null,
+            cacheControl: null,
+            data: { error: "Network request failed. Check connectivity and retry." },
+          });
+        }
       } finally {
-        setRunning(false);
+        if (seq === presetSeqRef.current) {
+          setRunning(false);
+        }
       }
     },
     [tracedFetch]
@@ -295,10 +326,10 @@ export function ChapterSystemsStack({
 
   const liveLatency = health?.database.latencyMs ?? initialDbLatencyMs;
 
-  const handleCopyCurl = () => {
-    navigator.clipboard.writeText(buildCurlForPreset(activePreset));
-    setCopiedCurl(true);
-    setTimeout(() => setCopiedCurl(false), 1600);
+  const handleCopyCurl = async () => {
+    const ok = await copyTextSafely(buildCurlForPreset(activePreset));
+    setCopyStatus(ok ? "ok" : "fail");
+    setTimeout(() => setCopyStatus("idle"), 1800);
   };
 
   const pipelineNodes = [
@@ -351,13 +382,13 @@ export function ChapterSystemsStack({
           className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
         >
           <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <span className="text-[var(--telemetry)]">
                 04 / LIVE FULL-STACK SYSTEMS
               </span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>SUPABASE POSTGRESQL 17</span>
-              <span>·</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>0 SECURITY ADVISOR LINTS</span>
             </div>
             <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
@@ -552,15 +583,19 @@ export function ChapterSystemsStack({
                       style={
                         !lastResult
                           ? { backgroundColor: "rgba(255,255,255,0.1)", color: "#a1a1aa" }
-                          : lastResult.status < 300
+                          : lastResult.status >= 200 && lastResult.status < 300
                           ? { backgroundColor: "rgba(36,207,157,0.18)", color: "#24cf9d" }
+                          : lastResult.status === 0 || lastResult.status >= 500
+                          ? { backgroundColor: "rgba(255,92,56,0.2)", color: "#ff5c38" }
                           : { backgroundColor: "rgba(242,170,48,0.2)", color: "#f2aa30" }
                       }
                     >
                       {running
                         ? "EXECUTING…"
                         : lastResult
-                        ? `HTTP ${lastResult.status}`
+                        ? lastResult.status === 0
+                          ? "NETWORK ERR"
+                          : `HTTP ${lastResult.status}`
                         : "IDLE"}
                     </span>
                     {lastResult && (
@@ -579,10 +614,15 @@ export function ChapterSystemsStack({
                     onClick={handleCopyCurl}
                     className="inline-flex items-center gap-1.5 rounded border border-white/15 px-2 py-0.5 text-[10px] text-white/80 transition hover:bg-white/10"
                   >
-                    {copiedCurl ? (
+                    {copyStatus === "ok" ? (
                       <>
                         <Check className="h-3 w-3 text-[#24cf9d]" />
                         Copied cURL
+                      </>
+                    ) : copyStatus === "fail" ? (
+                      <>
+                        <AlertTriangle className="h-3 w-3 text-[#ff5c38]" />
+                        Copy failed
                       </>
                     ) : (
                       <>
