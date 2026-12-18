@@ -16,7 +16,11 @@ import {
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
+import {
+  getGsap,
+  prefersReducedMotion,
+  usePrefersReducedMotion,
+} from "@/lib/gsap-setup";
 import { useTrace } from "@/lib/traced-fetch";
 import { copyTextSafely } from "@/lib/utils";
 
@@ -272,6 +276,7 @@ export function ChapterSystemsStack({
   externalPresetSignal?: { presetId: string; nonce: number } | null;
 }) {
   const { tracedFetch, setDrawerOpen, lastPulseAt } = useTrace();
+  const prefersReduced = usePrefersReducedMotion();
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [activePresetId, setActivePresetId] = useState<string>("health");
   const [selectedTableId, setSelectedTableId] = useState<string>("eval_pairs");
@@ -288,11 +293,13 @@ export function ChapterSystemsStack({
 
   const sectionRef = useRef<HTMLElement>(null);
   const pulsePacketRef = useRef<SVGCircleElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const presetSeqRef = useRef(0);
   const presetAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       presetAbortRef.current?.abort();
     };
   }, []);
@@ -420,7 +427,8 @@ export function ChapterSystemsStack({
   const handleCopyCurl = async () => {
     const ok = await copyTextSafely(buildCurlForPreset(activePreset));
     setCopyStatus(ok ? "ok" : "fail");
-    setTimeout(() => setCopyStatus("idle"), 1800);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopyStatus("idle"), 1800);
   };
 
   const pipelineNodes = [
@@ -549,27 +557,36 @@ export function ChapterSystemsStack({
                 strokeWidth={1.25}
                 strokeDasharray="4 6"
               />
-              <motion.circle
-                cy={10}
-                r={3}
-                fill="var(--telemetry)"
-                initial={{ cx: 0, opacity: 0 }}
-                animate={{ cx: [0, 800], opacity: [0, 0.9, 0.9, 0] }}
-                transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
-              />
-              <motion.circle
-                cy={10}
-                r={3}
-                fill="var(--verified)"
-                initial={{ cx: 800, opacity: 0 }}
-                animate={{ cx: [800, 0], opacity: [0, 0.9, 0.9, 0] }}
-                transition={{
-                  duration: 2.8,
-                  delay: 1.4,
-                  repeat: Infinity,
-                  ease: "linear",
-                }}
-              />
+              {prefersReduced ? (
+                <>
+                  <circle cx={200} cy={10} r={3} fill="var(--telemetry)" opacity={0.75} />
+                  <circle cx={600} cy={10} r={3} fill="var(--verified)" opacity={0.75} />
+                </>
+              ) : (
+                <>
+                  <motion.circle
+                    cy={10}
+                    r={3}
+                    fill="var(--telemetry)"
+                    initial={{ cx: 0, opacity: 0 }}
+                    animate={{ cx: [0, 800], opacity: [0, 0.9, 0.9, 0] }}
+                    transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
+                  />
+                  <motion.circle
+                    cy={10}
+                    r={3}
+                    fill="var(--verified)"
+                    initial={{ cx: 800, opacity: 0 }}
+                    animate={{ cx: [800, 0], opacity: [0, 0.9, 0.9, 0] }}
+                    transition={{
+                      duration: 2.8,
+                      delay: 1.4,
+                      repeat: Infinity,
+                      ease: "linear",
+                    }}
+                  />
+                </>
+              )}
               {/* Live GSAP burst packet triggered on every real API response */}
               <circle
                 ref={pulsePacketRef}
@@ -786,8 +803,8 @@ export function ChapterSystemsStack({
                       PostgreSQL 17 &amp; RLS Posture
                     </h3>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--verified-line)] bg-[var(--verified-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--verified)]">
-                    <CheckCircle2 className="h-3 w-3" />0 Lints
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--verified-line)] bg-[var(--verified-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--verified)]">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" />0 Lints
                   </span>
                 </div>
 

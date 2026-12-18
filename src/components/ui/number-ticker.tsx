@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useSpring } from "framer-motion";
+import { usePrefersReducedMotion } from "@/lib/gsap-setup";
 
 export function NumberTicker({
   value,
@@ -16,7 +17,8 @@ export function NumberTicker({
   prefix?: string;
   className?: string;
 }) {
-  const spring = useSpring(value, { stiffness: 180, damping: 24, mass: 0.6 });
+  const prefersReduced = usePrefersReducedMotion();
+  const spring = useSpring(value, { stiffness: 260, damping: 28, mass: 0.55 });
   const [rendered, setRendered] = useState<number>(value);
 
   useEffect(() => {
@@ -27,13 +29,18 @@ export function NumberTicker({
   }, [spring]);
 
   useEffect(() => {
-    spring.set(value);
-  }, [spring, value]);
+    if (prefersReduced) {
+      spring.jump(value);
+      setRendered(value);
+    } else {
+      spring.set(value);
+    }
+  }, [spring, value, prefersReduced]);
 
   return (
     <span className={`tabular-nums ${className}`}>
       {prefix}
-      {rendered.toFixed(decimals)}
+      {(prefersReduced ? value : rendered).toFixed(decimals)}
       {suffix}
     </span>
   );

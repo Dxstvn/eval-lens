@@ -12,6 +12,14 @@ interface SpherePt {
 }
 
 const COUNT = 92;
+const M_AXIS_RAW = { x: 0.78, y: -0.52, z: 0.34 };
+const M_AXIS_NORM = Math.hypot(M_AXIS_RAW.x, M_AXIS_RAW.y, M_AXIS_RAW.z);
+const M_AXIS_U = {
+  x: M_AXIS_RAW.x / M_AXIS_NORM,
+  y: M_AXIS_RAW.y / M_AXIS_NORM,
+  z: M_AXIS_RAW.z / M_AXIS_NORM,
+};
+
 const SPHERE_PTS: SpherePt[] = Array.from({ length: COUNT }, (_, i) => {
   const golden = Math.PI * (3 - Math.sqrt(5));
   const y = 1 - (i / (COUNT - 1)) * 2;
@@ -19,7 +27,7 @@ const SPHERE_PTS: SpherePt[] = Array.from({ length: COUNT }, (_, i) => {
   const theta = golden * i;
   const x = Math.cos(theta) * r;
   const z = Math.sin(theta) * r;
-  const axisProj = x * 0.78 - y * 0.52 + z * 0.34;
+  const axisProj = x * M_AXIS_U.x + y * M_AXIS_U.y + z * M_AXIS_U.z;
   return { id: i, x, y, z, axisProj };
 });
 
@@ -67,6 +75,7 @@ export function Manifold3DCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const spreadTargetRef = useRef(spreadFactor);
   const regimeRef = useRef(visualRegime);
+  const redrawRef = useRef<(() => void) | null>(null);
   const orbitRef = useRef({
     dragging: false,
     lastX: 0,
@@ -78,10 +87,12 @@ export function Manifold3DCanvas({
 
   useEffect(() => {
     spreadTargetRef.current = spreadFactor;
+    redrawRef.current?.();
   }, [spreadFactor]);
 
   useEffect(() => {
     regimeRef.current = visualRegime;
+    redrawRef.current?.();
   }, [visualRegime]);
 
   useEffect(() => {
@@ -97,38 +108,17 @@ export function Manifold3DCanvas({
     let width = 420;
     let height = 340;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      width = Math.max(240, rect.width);
-      height = Math.max(240, rect.height);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-    };
-    resize();
-
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-
-    const mo = new MutationObserver(() => {
-      colors = getThemeColors();
-    });
-    mo.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
+    let inView = true;
     let rafId = 0;
 
-    const draw = () => {
+    const drawFrame = () => {
       const orb = orbitRef.current;
       if (!orb.dragging && !reduced) {
         orb.rotY += orb.velY;
         orb.velY += (0.0038 - orb.velY) * 0.04;
       }
 
-      currentSpread += (spreadTargetRef.current - currentSpread) * (reduced ? 0.5 : 0.14);
+      currentSpread += (spreadTargetRef.current - currentSpread) * (reduced ? 1 : 0.14);
       const s = currentSpread;
       const regime = regimeRef.current;
       const accent =
@@ -185,9 +175,9 @@ export function Manifold3DCanvas({
         return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, pz: z2, sc };
       };
 
-      // Principal singular axis σ1
-      const a0 = project(-1.05 * 0.78, 1.05 * 0.52, -1.05 * 0.34);
-      const a1 = project(1.05 * 0.78, -1.05 * 0.52, 1.05 * 0.34);
+      // Principal singular axis σ1 (strictly collinear with collapsed points)
+      const a0 = project(-1.12 * M_AXIS_U.x, -1.12 * M_AXIS_U.y, -1.12 * M_AXIS_U.z);
+      const a1 = project(1.12 * M_AXIS_U.x, 1.12 * M_AXIS_U.y, 1.12 * M_AXIS_U.z);
       ctx.save();
       ctx.strokeStyle = accent;
       ctx.lineWidth = regime === "fail" ? 2.4 : 1.1;
@@ -201,14 +191,17 @@ export function Manifold3DCanvas({
       ctx.fillStyle = accent;
       ctx.globalAlpha = 0.92;
       ctx.font = '600 11px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText("σ₁", a1.px + 6, a1.py - 4);
+      const labelX = Math.max(14, Math.min(width - 24, a1.px + 6));
+      const labelY = Math.max(18, Math.min(height - 12, a1.py - 4));
+      ctx.fillText("σ₁", labelX, labelY);
       ctx.restore();
 
       // Interpolate each vector between 1D collapse spike and isotropic sphere
       const pts = SPHERE_PTS.map((pt) => {
-        const colX = pt.axisProj * 0.95;
-        const colY = -pt.axisProj * 0.64;
-        const colZ = pt.axisProj * 0.41;
+        const t = pt.axisProj * 1.06;
+        const colX = t * M_AXIS_U.x;
+        const colY = t * M_AXIS_U.y;
+        const colZ = t * M_AXIS_U.z;
 
         const ix = colX + (pt.x - colX) * s;
         const iy = colY + (pt.y - colY) * s;
@@ -248,20 +241,72 @@ export function Manifold3DCanvas({
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    };
 
-      if (!reduced) {
-        rafId = window.requestAnimationFrame(draw);
+    const tick = () => {
+      drawFrame();
+      if (!reduced && inView) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
       }
     };
 
-    draw();
+    const requestRedraw = () => {
+      if (reduced) {
+        drawFrame();
+      } else if (inView && !rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    redrawRef.current = requestRedraw;
 
-    const reducedTimer = reduced ? window.setInterval(draw, 90) : null;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(240, rect.width);
+      height = Math.max(240, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      drawFrame();
+    };
+    resize();
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry?.isIntersecting ?? true;
+        if (inView && !reduced && !rafId) {
+          rafId = window.requestAnimationFrame(tick);
+        } else if (!inView && rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(canvas);
+
+    const mo = new MutationObserver(() => {
+      colors = getThemeColors();
+      drawFrame();
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+
+    if (!reduced) {
+      rafId = window.requestAnimationFrame(tick);
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      if (reducedTimer) window.clearInterval(reducedTimer);
+      redrawRef.current = null;
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      io.disconnect();
       mo.disconnect();
     };
   }, []);
@@ -288,6 +333,7 @@ export function Manifold3DCanvas({
         orbitRef.current.velY = dx * 0.004;
         orbitRef.current.lastX = e.clientX;
         orbitRef.current.lastY = e.clientY;
+        redrawRef.current?.();
       }}
       onPointerUp={(e) => {
         orbitRef.current.dragging = false;
@@ -295,8 +341,11 @@ export function Manifold3DCanvas({
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         orbitRef.current.dragging = false;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
       }}
       className={`h-full w-full cursor-grab touch-pan-y active:cursor-grabbing ${className}`}
     />

@@ -603,7 +603,7 @@ function EvalLensInner({
                   </span>
                 </span>
                 <span
-                  className="shrink-0 font-semibold tabular-nums"
+                  className="shrink-0 normal-case font-semibold tabular-nums tracking-[0.06em]"
                   style={{ color: activeHeroModeMeta.tone }}
                 >
                   {activeHeroModeMeta.metric}
@@ -617,7 +617,7 @@ function EvalLensInner({
               {/* Tactile 3-State Physical Geometry Switcher */}
               <div className="mx-auto mt-2 flex max-w-[460px] flex-col items-center gap-2.5">
                 <div
-                  className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-[var(--line)] p-1 backdrop-blur-md"
+                  className="inline-flex flex-wrap justify-center gap-1 rounded-2xl border border-[var(--line)] p-1 backdrop-blur-md sm:rounded-full"
                   style={{ backgroundColor: "var(--nav-pill)" }}
                   role="group"
                   aria-label="Hero 3D geometry state"

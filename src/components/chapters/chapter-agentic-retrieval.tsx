@@ -186,10 +186,10 @@ export function ChapterAgenticRetrieval({
     conf: 0.72,
     ood: 0.42,
   });
-  const [draggingProbe, setDraggingProbe] = useState<boolean>(false);
 
   const sectionRef = useRef<HTMLElement>(null);
   const policySvgRef = useRef<SVGSVGElement>(null);
+  const draggingProbeRef = useRef<boolean>(false);
   const slicerRef = useRef<HTMLDivElement>(null);
 
   // GSAP ScrollTrigger parallax + entrance choreography
@@ -511,35 +511,57 @@ export function ChapterAgenticRetrieval({
                 <svg
                   ref={policySvgRef}
                   viewBox="0 0 440 256"
-                  className="h-auto w-full cursor-crosshair select-none"
-                  role="img"
-                  aria-label="Interactive 2D Bayes-optimal decision boundary surface across confidence and OOD uncertainty. Click or drag to test custom episode routing."
+                  tabIndex={0}
+                  style={{ touchAction: "none" }}
+                  className="h-auto w-full cursor-crosshair touch-none select-none outline-none"
+                  role="application"
+                  aria-label="Interactive 2D Bayes-optimal decision boundary surface across confidence and OOD uncertainty. Click, drag, or use arrow keys to move the live probe crosshair."
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    setDraggingProbe(true);
+                    draggingProbeRef.current = true;
                     updateProbeFromPointer(e.clientX, e.clientY);
                   }}
                   onPointerMove={(e) => {
-                    if (draggingProbe) {
+                    if (draggingProbeRef.current) {
                       updateProbeFromPointer(e.clientX, e.clientY);
                     }
                   }}
                   onPointerUp={(e) => {
-                    setDraggingProbe(false);
+                    draggingProbeRef.current = false;
                     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                       e.currentTarget.releasePointerCapture(e.pointerId);
                     }
                   }}
-                  onPointerCancel={() => setDraggingProbe(false)}
+                  onPointerCancel={(e) => {
+                    draggingProbeRef.current = false;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    const step = 0.04;
+                    if (e.key === "ArrowRight") {
+                      e.preventDefault();
+                      setProbePt((p) => ({ ...p, conf: round2(Math.min(0.96, p.conf + step)) }));
+                    } else if (e.key === "ArrowLeft") {
+                      e.preventDefault();
+                      setProbePt((p) => ({ ...p, conf: round2(Math.max(0.04, p.conf - step)) }));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setProbePt((p) => ({ ...p, ood: round2(Math.min(0.96, p.ood + step)) }));
+                    } else if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setProbePt((p) => ({ ...p, ood: round2(Math.max(0.04, p.ood - step)) }));
+                    }
+                  }}
                 >
-                  {/* Zone 4: Safety Mask (Abstain) — native SVG attrs + smooth CSS transition for exact alignment */}
+                  {/* Zone 4: Safety Mask (Abstain) — zero lag so rects and boundary lines move atomically */}
                   <rect
                     x={dpLeft}
                     y={dpTop}
                     width={dpW}
                     height={round2(Math.max(0, abstainY - dpTop))}
                     fill="var(--signal-soft)"
-                    style={{ transition: "height 220ms cubic-bezier(0.22, 1, 0.36, 1)" }}
                   />
 
                   {/* Zone 1: Reason */}
@@ -549,10 +571,6 @@ export function ChapterAgenticRetrieval({
                     width={round2(Math.max(0, toolX - dpLeft))}
                     height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--amber-soft)"
-                    style={{
-                      transition:
-                        "y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    }}
                   />
 
                   {/* Zone 2: Call Tool */}
@@ -562,10 +580,6 @@ export function ChapterAgenticRetrieval({
                     width={round2(Math.max(0, emitX - toolX))}
                     height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--telemetry-soft)"
-                    style={{
-                      transition:
-                        "x 220ms cubic-bezier(0.22, 1, 0.36, 1), y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    }}
                   />
 
                   {/* Zone 3: Emit */}
@@ -575,10 +589,6 @@ export function ChapterAgenticRetrieval({
                     width={round2(Math.max(0, dpRight - emitX))}
                     height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--verified-soft)"
-                    style={{
-                      transition:
-                        "x 220ms cubic-bezier(0.22, 1, 0.36, 1), y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    }}
                   />
 
                   {/* Boundary hairlines */}
@@ -671,6 +681,13 @@ export function ChapterAgenticRetrieval({
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           setProbePt({ conf: ep.conf, ood: ep.ood });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setProbePt({ conf: ep.conf, ood: ep.ood });
+                          }
                         }}
                         onMouseEnter={() => setHoveredEpId(ep.id)}
                         onMouseLeave={() => setHoveredEpId(null)}
@@ -930,7 +947,7 @@ export function ChapterAgenticRetrieval({
             </p>
           </div>
 
-          <div className="inline-flex shrink-0 flex-wrap gap-1 self-start rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 lg:self-end">
+          <div className="inline-flex shrink-0 flex-wrap gap-1 self-start rounded-2xl border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 sm:rounded-full lg:self-end">
             {(
               [
                 "ret_fixed60",
@@ -991,25 +1008,25 @@ export function ChapterAgenticRetrieval({
         {/* Live Glowing Echo-Hijack Arcs Schematic (visible in overlap=8 mode on desktop) */}
         {activeArm === "ret_dense_only" && (
           <div className="mt-4 hidden md:block" aria-hidden="true">
-            <svg viewBox="0 0 960 66" className="h-14 w-full overflow-visible">
+            <svg viewBox="0 0 960 76" className="h-16 w-full overflow-visible">
               <path
                 className="ch3-echo-arc"
-                d="M 270 58 C 315 8, 410 8, 455 58"
+                d="M 270 68 C 315 24, 410 24, 455 68"
                 fill="none"
                 stroke="var(--signal)"
                 strokeWidth={2}
               />
               <path
                 className="ch3-echo-arc"
-                d="M 690 58 C 645 8, 550 8, 505 58"
+                d="M 690 68 C 645 24, 550 24, 505 68"
                 fill="none"
                 stroke="var(--signal)"
                 strokeWidth={2}
               />
-              <circle cx={480} cy={58} r={4.5} fill="var(--signal)" />
+              <circle cx={480} cy={68} r={4.5} fill="var(--signal)" />
               <text
                 x={480}
-                y={16}
+                y={14}
                 textAnchor="middle"
                 fill="var(--signal)"
                 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]"

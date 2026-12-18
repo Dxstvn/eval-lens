@@ -3,10 +3,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display), var(--font-sans), sans-serif;
-  --font-serif: var(--font-serif), ui-serif, Georgia, serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-syne), var(--font-ibm-plex-sans), sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
@@ -26,22 +26,22 @@
   --line: rgba(17, 17, 14, 0.11);
   --line-strong: rgba(17, 17, 14, 0.22);
 
-  /* Optical Precision Signal Palette (Light calibrated) */
-  --signal: #c93418;
-  --signal-soft: rgba(201, 52, 24, 0.1);
-  --signal-line: rgba(201, 52, 24, 0.34);
+  /* Optical Precision Signal Palette (Light calibrated: >= 5.2:1 on both --bg and --bg-band) */
+  --signal: #b62a10;
+  --signal-soft: rgba(182, 42, 16, 0.1);
+  --signal-line: rgba(182, 42, 16, 0.36);
 
-  --verified: #0b7a5c;
-  --verified-soft: rgba(11, 122, 92, 0.1);
-  --verified-line: rgba(11, 122, 92, 0.34);
+  --verified: #07694e;
+  --verified-soft: rgba(7, 105, 78, 0.1);
+  --verified-line: rgba(7, 105, 78, 0.36);
 
-  --amber: #a86207;
-  --amber-soft: rgba(168, 98, 7, 0.11);
-  --amber-line: rgba(168, 98, 7, 0.34);
+  --amber: #8f5003;
+  --amber-soft: rgba(143, 80, 3, 0.11);
+  --amber-line: rgba(143, 80, 3, 0.36);
 
-  --telemetry: #1959a8;
-  --telemetry-soft: rgba(25, 89, 168, 0.1);
-  --telemetry-line: rgba(25, 89, 168, 0.34);
+  --telemetry: #15519a;
+  --telemetry-soft: rgba(21, 81, 154, 0.1);
+  --telemetry-line: rgba(21, 81, 154, 0.36);
 
   --grid-dot: rgba(17, 17, 14, 0.08);
   --terminal-bg: #111115;
@@ -118,11 +118,11 @@ body {
 }
 
 .font-editorial {
-  font-family: var(--font-serif), Georgia, serif;
+  font-family: var(--font-instrument-serif), Georgia, serif;
 }
 
 .font-architect {
-  font-family: var(--font-display), var(--font-sans), sans-serif;
+  font-family: var(--font-syne), var(--font-ibm-plex-sans), sans-serif;
 }
 
 /* Precision hairline architectural rules */
@@ -149,7 +149,7 @@ body {
 
 /* Monumental chapter index watermark */
 .chapter-watermark {
-  font-family: var(--font-display), sans-serif;
+  font-family: var(--font-syne), sans-serif;
   font-weight: 800;
   line-height: 0.8;
   letter-spacing: -0.06em;

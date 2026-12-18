@@ -20,6 +20,32 @@ interface Vec3Point {
 
 const POINT_COUNT = 138;
 
+// Exact unit vector for principal singular axis σ1 (shared by both collapsed points & axis beam)
+const AXIS_RAW = { x: 0.76, y: -0.54, z: 0.36 };
+const AXIS_NORM = Math.hypot(AXIS_RAW.x, AXIS_RAW.y, AXIS_RAW.z);
+const AXIS_U = {
+  x: AXIS_RAW.x / AXIS_NORM,
+  y: AXIS_RAW.y / AXIS_NORM,
+  z: AXIS_RAW.z / AXIS_NORM,
+};
+
+// Exact 3D cluster separation normal & orthonormal plane basis (B1, B2) for Mirage mode
+const MIRAGE_SEP_RAW = { x: 0.52, y: 0.24, z: 0.1 };
+const MIRAGE_SEP_NORM = Math.hypot(MIRAGE_SEP_RAW.x, MIRAGE_SEP_RAW.y, MIRAGE_SEP_RAW.z);
+const MIRAGE_N = {
+  x: MIRAGE_SEP_RAW.x / MIRAGE_SEP_NORM,
+  y: MIRAGE_SEP_RAW.y / MIRAGE_SEP_NORM,
+  z: MIRAGE_SEP_RAW.z / MIRAGE_SEP_NORM,
+};
+const B1_RAW = { x: -MIRAGE_N.y, y: MIRAGE_N.x, z: 0 };
+const B1_NORM = Math.hypot(B1_RAW.x, B1_RAW.y, B1_RAW.z);
+const MIRAGE_B1 = { x: B1_RAW.x / B1_NORM, y: B1_RAW.y / B1_NORM, z: 0 };
+const MIRAGE_B2 = {
+  x: MIRAGE_N.y * MIRAGE_B1.z - MIRAGE_N.z * MIRAGE_B1.y,
+  y: MIRAGE_N.z * MIRAGE_B1.x - MIRAGE_N.x * MIRAGE_B1.z,
+  z: MIRAGE_N.x * MIRAGE_B1.y - MIRAGE_N.y * MIRAGE_B1.x,
+};
+
 const GEOMETRY_POINTS: Vec3Point[] = Array.from({ length: POINT_COUNT }, (_, i) => {
   const golden = Math.PI * (3 - Math.sqrt(5));
   const y = 1 - (i / (POINT_COUNT - 1)) * 2;
@@ -28,21 +54,18 @@ const GEOMETRY_POINTS: Vec3Point[] = Array.from({ length: POINT_COUNT }, (_, i) 
   const sx = Math.cos(theta) * r;
   const sz = Math.sin(theta) * r;
   const sy = y;
-  const axisProj = sx * 0.76 - sy * 0.54 + sz * 0.36;
+  const axisProj = sx * AXIS_U.x + sy * AXIS_U.y + sz * AXIS_U.z;
 
-  // Deterministic group assignment for Mirage mode
+  // Deterministic group assignment for Mirage mode:
+  // Tight crimson contradictions centered at -0.52 * MIRAGE_N vs wider emerald paraphrases at +0.52 * MIRAGE_N
   const isContradiction = i % 3 !== 0;
-  const ringAngle = (i * 2.39996) % (Math.PI * 2);
-  const mirageRadius = isContradiction
-    ? 0.14 + ((i * 19) % 17) * 0.014
-    : 0.68 + ((i * 23) % 15) * 0.022;
-  const mirageX = isContradiction
-    ? -0.42 + Math.cos(ringAngle) * mirageRadius
-    : 0.34 + Math.cos(ringAngle) * mirageRadius * 0.7;
-  const mirageY = isContradiction
-    ? -0.22 + Math.sin(ringAngle) * mirageRadius
-    : 0.24 + Math.sin(ringAngle) * mirageRadius * 0.65;
-  const mirageZ = Math.sin(i * 1.7) * (isContradiction ? 0.24 : 0.48);
+  const localScale = isContradiction
+    ? 0.1 + ((i * 19) % 15) * 0.013
+    : 0.22 + ((i * 23) % 15) * 0.022;
+  const offsetSign = isContradiction ? -0.52 : 0.56;
+  const mirageX = MIRAGE_N.x * offsetSign + sx * localScale;
+  const mirageY = MIRAGE_N.y * offsetSign + sy * localScale;
+  const mirageZ = MIRAGE_N.z * offsetSign + sz * localScale;
 
   return {
     id: i,
@@ -109,6 +132,7 @@ export function HeroOpticalCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef<HeroGeometryMode>(mode);
+  const redrawRef = useRef<(() => void) | null>(null);
   const dragRef = useRef({
     active: false,
     lastX: 0,
@@ -122,6 +146,7 @@ export function HeroOpticalCanvas({
 
   useEffect(() => {
     modeRef.current = mode;
+    redrawRef.current?.();
   }, [mode]);
 
   useEffect(() => {
@@ -140,10 +165,12 @@ export function HeroOpticalCanvas({
 
     const targetFor = (p: Vec3Point, m: HeroGeometryMode) => {
       if (m === "collapsed") {
+        // Strictly collinear with AXIS_U
+        const t = p.axisProj * 1.08;
         return {
-          x: p.axisProj * 1.04,
-          y: -p.axisProj * 0.72,
-          z: p.axisProj * 0.32,
+          x: t * AXIS_U.x,
+          y: t * AXIS_U.y,
+          z: t * AXIS_U.z,
         };
       }
       if (m === "mirage") {
@@ -162,48 +189,24 @@ export function HeroOpticalCanvas({
     let width = 600;
     let height = 560;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      width = Math.max(280, rect.width);
-      height = Math.max(280, rect.height);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-    };
-    resize();
-
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-
-    const mo = new MutationObserver(() => {
-      palette = readPalette();
-    });
-    mo.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
+    let inView = true;
     let rafId = 0;
     let frame = 0;
 
-    const render = () => {
+    const renderFrame = () => {
       frame += 1;
       const m = modeRef.current;
       const d = dragRef.current;
 
-      if (!d.active) {
-        if (!reduced) {
-          d.rotY += d.velY;
-          d.rotX += d.velX;
-          // Gently return spin velocity to calm ambient drift
-          d.velY += (0.0022 - d.velY) * 0.035;
-          d.velX *= 0.94;
-          d.rotX = Math.max(-0.9, Math.min(0.9, d.rotX));
-        }
+      if (!d.active && !reduced) {
+        d.rotY += d.velY;
+        d.rotX += d.velX;
+        d.velY += (0.0022 - d.velY) * 0.035;
+        d.velX *= 0.94;
+        d.rotX = Math.max(-0.9, Math.min(0.9, d.rotX));
       }
 
-      const lerpRate = reduced ? 0.35 : 0.075;
+      const lerpRate = reduced ? 1 : 0.075;
       for (let i = 0; i < POINT_COUNT; i++) {
         const tgt = targetFor(GEOMETRY_POINTS[i], m);
         currX[i] += (tgt.x - currX[i]) * lerpRate;
@@ -214,7 +217,7 @@ export function HeroOpticalCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      const cx = width * 0.52;
+      const cx = width * 0.5;
       const cy = height * 0.5;
       const radius = Math.min(width, height) * 0.36;
 
@@ -272,6 +275,15 @@ export function HeroOpticalCanvas({
       const cosX = Math.cos(d.rotX);
       const sinX = Math.sin(d.rotX);
 
+      const project3D = (x0: number, y0: number, z0: number) => {
+        const x1 = x0 * cosY - z0 * sinY;
+        const z1 = x0 * sinY + z0 * cosY;
+        const y2 = y0 * cosX - z1 * sinX;
+        const z2 = y0 * sinX + z1 * cosX;
+        const sc = 3.15 / (3.15 - z2 * 0.85);
+        return { x: cx + x1 * radius * sc, y: cy + y2 * radius * sc, z: z2, sc };
+      };
+
       // Project all points into 2D screen space + apply gentle pointer refractive lens
       const projected = new Array<{
         px: number;
@@ -284,23 +296,12 @@ export function HeroOpticalCanvas({
       const ptr = pointerRef.current;
 
       for (let i = 0; i < POINT_COUNT; i++) {
-        const x0 = currX[i];
-        const y0 = currY[i];
-        const z0 = currZ[i];
-
-        // Rotate Y then X
-        const x1 = x0 * cosY - z0 * sinY;
-        const z1 = x0 * sinY + z0 * cosY;
-        const y2 = y0 * cosX - z1 * sinX;
-        const z2 = y0 * sinX + z1 * cosX;
-
-        const fov = 3.15;
-        const scale = fov / (fov - z2 * 0.85);
-        let px = cx + x1 * radius * scale;
-        let py = cy + y2 * radius * scale;
+        const pr = project3D(currX[i], currY[i], currZ[i]);
+        let px = pr.x;
+        let py = pr.y;
 
         // Interactive optical refractive lens near pointer
-        if (ptr.active) {
+        if (ptr.active && !reduced) {
           const dx = px - ptr.x;
           const dy = py - ptr.y;
           const dist = Math.hypot(dx, dy);
@@ -311,43 +312,52 @@ export function HeroOpticalCanvas({
           }
         }
 
-        projected[i] = { px, py, pz: z2, scale, idx: i };
+        projected[i] = { px, py, pz: pr.z, scale: pr.sc, idx: i };
       }
 
-      // Draw Mode-Specific Structural Axis / Hyperplane
+      // Draw Mode-Specific Structural 3D Axis / Separating Hyperplane
       ctx.save();
       if (m === "collapsed") {
-        // Principal singular axis σ1 beam
-        const pA = { x: -1.12 * 0.76, y: 1.12 * 0.54, z: -1.12 * 0.36 };
-        const pB = { x: 1.12 * 0.76, y: -1.12 * 0.54, z: 1.12 * 0.36 };
-        const projAxis = (p: { x: number; y: number; z: number }) => {
-          const x1 = p.x * cosY - p.z * sinY;
-          const z1 = p.x * sinY + p.z * cosY;
-          const y2 = p.y * cosX - z1 * sinX;
-          const z2 = p.y * sinX + z1 * cosX;
-          const sc = 3.15 / (3.15 - z2 * 0.85);
-          return { x: cx + x1 * radius * sc, y: cy + y2 * radius * sc };
-        };
-        const a = projAxis(pA);
-        const b = projAxis(pB);
+        // Principal singular axis σ1 beam — exact collinear match with collapsed points
+        const a = project3D(-1.14 * AXIS_U.x, -1.14 * AXIS_U.y, -1.14 * AXIS_U.z);
+        const b = project3D(1.14 * AXIS_U.x, 1.14 * AXIS_U.y, 1.14 * AXIS_U.z);
         ctx.strokeStyle = palette.signal;
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.78;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       } else if (m === "mirage") {
-        // Inverted decision hyperplane bisecting tight crimson cluster vs distant emerald orbit
+        // True 3D separating hyperplane ring + diameter orthogonal to cluster separation normal
         ctx.strokeStyle = palette.amber;
-        ctx.globalAlpha = 0.6;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.62;
+        ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.moveTo(cx - radius * 0.9, cy + radius * 0.72);
-        ctx.lineTo(cx + radius * 0.88, cy - radius * 0.76);
+        const segs = 48;
+        const planeR = 1.02;
+        for (let s = 0; s <= segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          const ca = Math.cos(ang) * planeR;
+          const sa = Math.sin(ang) * planeR;
+          const p = project3D(
+            ca * MIRAGE_B1.x + sa * MIRAGE_B2.x,
+            ca * MIRAGE_B1.y + sa * MIRAGE_B2.y,
+            ca * MIRAGE_B1.z + sa * MIRAGE_B2.z
+          );
+          if (s === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
         ctx.stroke();
+        ctx.globalAlpha = 0.24;
         ctx.setLineDash([]);
+        const p1 = project3D(-planeR * MIRAGE_B1.x, -planeR * MIRAGE_B1.y, -planeR * MIRAGE_B1.z);
+        const p2 = project3D(planeR * MIRAGE_B1.x, planeR * MIRAGE_B1.y, planeR * MIRAGE_B1.z);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
       }
       ctx.restore();
 
@@ -364,7 +374,7 @@ export function HeroOpticalCanvas({
 
         // Brighten filaments near interactive pointer
         let boost = 0;
-        if (ptr.active) {
+        if (ptr.active && !reduced) {
           const midX = (pa.px + pb.px) * 0.5;
           const midY = (pa.py + pb.py) * 0.5;
           const dist = Math.hypot(midX - ptr.x, midY - ptr.y);
@@ -434,25 +444,72 @@ export function HeroOpticalCanvas({
         }
       }
       ctx.globalAlpha = 1;
+    };
 
-      if (!reduced) {
-        rafId = window.requestAnimationFrame(render);
+    const tick = () => {
+      renderFrame();
+      if (!reduced && inView) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
       }
     };
 
-    render();
+    const requestRedraw = () => {
+      if (reduced) {
+        renderFrame();
+      } else if (inView && !rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    redrawRef.current = requestRedraw;
 
-    // If reduced motion is on, re-render when mode or drag changes
-    const reducedInterval = reduced
-      ? window.setInterval(() => {
-          render();
-        }, 120)
-      : null;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(280, rect.width);
+      height = Math.max(280, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      renderFrame();
+    };
+    resize();
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry?.isIntersecting ?? true;
+        if (inView && !reduced && !rafId) {
+          rafId = window.requestAnimationFrame(tick);
+        } else if (!inView && rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(canvas);
+
+    const mo = new MutationObserver(() => {
+      palette = readPalette();
+      renderFrame();
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+
+    if (!reduced) {
+      rafId = window.requestAnimationFrame(tick);
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      if (reducedInterval) window.clearInterval(reducedInterval);
+      redrawRef.current = null;
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      io.disconnect();
       mo.disconnect();
     };
   }, []);
@@ -486,10 +543,21 @@ export function HeroOpticalCanvas({
           dragRef.current.velX = dy * 0.003;
           dragRef.current.lastX = e.clientX;
           dragRef.current.lastY = e.clientY;
+          redrawRef.current?.();
         }
       }}
       onPointerUp={(e) => {
         dragRef.current.active = false;
+        if (e.pointerType !== "mouse") {
+          pointerRef.current.active = false;
+        }
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }}
+      onPointerCancel={(e) => {
+        dragRef.current.active = false;
+        pointerRef.current.active = false;
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }

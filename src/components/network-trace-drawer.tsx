@@ -40,6 +40,13 @@ export function NetworkTraceDrawer() {
     ok: boolean;
   } | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -65,7 +72,8 @@ export function NetworkTraceDrawer() {
   const handleCopy = async (entry: NetworkTraceEntry) => {
     const ok = await copyTextSafely(buildCurlCommand(entry));
     setCopyState({ id: entry.id, ok });
-    setTimeout(() => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
       setCopyState((prev) => (prev?.id === entry.id ? null : prev));
     }, 1800);
   };

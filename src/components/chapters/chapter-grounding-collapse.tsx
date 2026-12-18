@@ -181,6 +181,7 @@ export function ChapterGroundingCollapse({
 }) {
   const [stageIdx, setStageIdx] = useState<number>(2);
   const [scrubOverride, setScrubOverride] = useState<number | null>(null);
+  const [autoBlooming, setAutoBlooming] = useState<boolean>(false);
   const [compareModel, setCompareModel] =
     useState<CompareModelKey>("jepa_v6_8l_fixed");
   const [hoveredNeighbor, setHoveredNeighbor] = useState<number | null>(null);
@@ -190,6 +191,16 @@ export function ChapterGroundingCollapse({
 
   const sectionRef = useRef<HTMLElement>(null);
   const userTookControlRef = useRef<boolean>(false);
+  const bloomTweenRef = useRef<gsap.core.Tween | null>(null);
+
+  const stopAutoBloom = () => {
+    userTookControlRef.current = true;
+    if (bloomTweenRef.current) {
+      bloomTweenRef.current.kill();
+      bloomTweenRef.current = null;
+    }
+    setAutoBlooming(false);
+  };
 
   // GSAP ScrollTrigger Choreography: parallax numeral + scroll-triggered Collapse → Bloom reveal
   useEffect(() => {
@@ -235,7 +246,8 @@ export function ChapterGroundingCollapse({
         once: true,
         onEnter: () => {
           if (userTookControlRef.current) return;
-          gsap.fromTo(
+          setAutoBlooming(true);
+          bloomTweenRef.current = gsap.fromTo(
             proxy,
             { spread: 0 },
             {
@@ -247,7 +259,9 @@ export function ChapterGroundingCollapse({
                 setScrubOverride(round2(proxy.spread));
               },
               onComplete: () => {
+                bloomTweenRef.current = null;
                 if (userTookControlRef.current) return;
+                setAutoBlooming(false);
                 setScrubOverride(null);
                 setStageIdx(2);
               },
@@ -257,13 +271,20 @@ export function ChapterGroundingCollapse({
       });
     }, el);
 
-    return () => ctx.revert();
+    return () => {
+      if (bloomTweenRef.current) {
+        bloomTweenRef.current.kill();
+        bloomTweenRef.current = null;
+      }
+      ctx.revert();
+    };
   }, []);
 
   const stage = AUTOPSY_STAGES[stageIdx];
   const baseSpread = stageIdx === 1 ? 0.0 : stageIdx === 0 ? 0.38 : 1.0;
   const spreadFactor = scrubOverride !== null ? scrubOverride : baseSpread;
   const isCustomScrub = scrubOverride !== null;
+  const isManualScrub = isCustomScrub && !autoBlooming;
 
   // Piecewise interpolation anchored strictly to the 3 real checkpoints:
   // s=0.00 (8L Collapsed: 9.16% eRank, 0.042 CKNNA, -0.408 corr, alpha 2.45)
@@ -299,7 +320,7 @@ export function ChapterGroundingCollapse({
   const visualRegime: "fail" | "warn" | "pass" =
     effectiveErank < 18 ? "fail" : effectiveErank < 42 ? "warn" : "pass";
 
-  const activeHeadline = isCustomScrub
+  const activeHeadline = isManualScrub
     ? visualRegime === "fail"
       ? "1D Variance Collapse Regime (Interpolated Scrub)"
       : visualRegime === "warn"
@@ -307,7 +328,7 @@ export function ChapterGroundingCollapse({
       : "Full-Rank Isotropic Manifold (Interpolated Scrub)"
     : stage.title;
 
-  const activeDetail = isCustomScrub
+  const activeDetail = isManualScrub
     ? visualRegime === "fail"
       ? "At low effective rank (<18%), variance collapses onto σ₁ while neighboring chunks anti-correlate, severing local DINOv2 neighborhood alignment. Click any Stage above to snap to exact measured checkpoints."
       : visualRegime === "warn"
@@ -477,7 +498,7 @@ export function ChapterGroundingCollapse({
                 key={s.id}
                 type="button"
                 onClick={() => {
-                  userTookControlRef.current = true;
+                  stopAutoBloom();
                   setStageIdx(s.id);
                   setScrubOverride(null);
                 }}
@@ -585,7 +606,7 @@ export function ChapterGroundingCollapse({
                   value={round2(spreadFactor)}
                   aria-label="Scrub manifold collapse to full-rank bloom"
                   onChange={(e) => {
-                    userTookControlRef.current = true;
+                    stopAutoBloom();
                     setScrubOverride(parseFloat(e.target.value));
                   }}
                   className="precision-slider w-full"
@@ -637,30 +658,24 @@ export function ChapterGroundingCollapse({
             {/* RIGHT 7 COLS: 28-Dimension Singular-Value Oscilloscope + Autopsy Thesis */}
             <div className="flex flex-col justify-between lg:col-span-7 lg:border-l lg:border-[var(--line)] lg:pl-12">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
+                    <span>
                       NORMALIZED SINGULAR-VALUE SPECTRUM (
                       <span className="normal-case">σ₁ → σ₂₈</span>)
-                    </div>
-                    <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
-                      {activeHeadline}
-                    </h3>
+                    </span>
+                    <span
+                      className="shrink-0 whitespace-nowrap font-semibold tabular-nums"
+                      style={{ color: stageAccent }}
+                    >
+                      {autoBlooming
+                        ? "COLLAPSE → BLOOM"
+                        : `eRank ${effectiveErank.toFixed(1)}%`}
+                    </span>
                   </div>
-                  <span
-                    className="rounded-full px-3.5 py-1 font-mono text-xs font-semibold tabular-nums"
-                    style={{
-                      color: stageAccent,
-                      backgroundColor:
-                        effectiveErank < 18
-                          ? "var(--signal-soft)"
-                          : effectiveErank < 42
-                          ? "var(--amber-soft)"
-                          : "var(--verified-soft)",
-                    }}
-                  >
-                    eRank {effectiveErank.toFixed(1)}%
-                  </span>
+                  <h3 className="mt-2 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
+                    {activeHeadline}
+                  </h3>
                 </div>
 
                 {/* Open-Air Vector Spectrum Oscilloscope */}
@@ -728,8 +743,9 @@ export function ChapterGroundingCollapse({
                             fill={stageAccent}
                             fillOpacity={i === 0 ? 0.96 : 0.74}
                             style={{
-                              transition:
-                                "y 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1), fill 220ms ease",
+                              transition: isCustomScrub
+                                ? "fill 140ms ease"
+                                : "y 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1), fill 220ms ease",
                             }}
                           />
                           {(b.rank === 1 ||
@@ -798,7 +814,7 @@ export function ChapterGroundingCollapse({
               </p>
             </div>
 
-            <div className="inline-flex shrink-0 flex-wrap self-start rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 lg:self-end">
+            <div className="inline-flex shrink-0 flex-wrap self-start rounded-2xl border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 sm:rounded-full lg:self-end">
               {(
                 [
                   "jepa_v6_8l_fixed",
@@ -1064,7 +1080,7 @@ export function ChapterGroundingCollapse({
                   {METRIC_META[metric].desc}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1">
+              <div className="flex flex-wrap gap-1 rounded-2xl border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 sm:rounded-full">
                 {(Object.keys(METRIC_META) as AlignmentMetric[]).map((m) => (
                   <button
                     key={m}

@@ -9,19 +9,19 @@ import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-ibm-plex-sans",
   display: "swap",
 });
 
 const syne = Syne({
   subsets: ["latin"],
-  variable: "--font-display",
+  variable: "--font-syne",
   display: "swap",
 });
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--font-instrument-serif",
   weight: ["400"],
   style: ["normal", "italic"],
   display: "swap",
@@ -29,7 +29,7 @@ const instrumentSerif = Instrument_Serif({
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-ibm-plex-mono",
   weight: ["400", "500", "600"],
   display: "swap",
 });

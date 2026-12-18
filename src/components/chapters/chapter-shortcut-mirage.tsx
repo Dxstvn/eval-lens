@@ -246,6 +246,8 @@ export function ChapterShortcutMirage({
 
   const sectionRef = useRef<HTMLElement>(null);
   const scatterSvgRef = useRef<SVGSVGElement>(null);
+  const draggingRazorRef = useRef<boolean>(false);
+  const saveMsgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const simSeqRef = useRef(0);
@@ -258,6 +260,7 @@ export function ChapterShortcutMirage({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+      if (saveMsgTimerRef.current) clearTimeout(saveMsgTimerRef.current);
       simAbortRef.current?.abort();
       pairsAbortRef.current?.abort();
     };
@@ -453,7 +456,8 @@ export function ChapterShortcutMirage({
           kind: "success",
           text: "Persisted to Postgres (201)",
         });
-        setTimeout(() => setSaveMessage(null), 3200);
+        if (saveMsgTimerRef.current) clearTimeout(saveMsgTimerRef.current);
+        saveMsgTimerRef.current = setTimeout(() => setSaveMessage(null), 3200);
       } else if (res.status === 429) {
         setSaveMessage({
           kind: "error",
@@ -852,7 +856,7 @@ export function ChapterShortcutMirage({
 
             {/* 3-Mode Sculptural Segmented Pill */}
             <div
-              className="inline-flex shrink-0 flex-wrap self-start rounded-full border border-[var(--line-strong)] bg-[var(--bg)]/80 p-1 lg:self-end"
+              className="inline-flex shrink-0 flex-wrap self-start rounded-2xl border border-[var(--line-strong)] bg-[var(--bg)]/80 p-1 sm:rounded-full lg:self-end"
               role="group"
               aria-label="Probe diagnostic mode"
             >
@@ -864,7 +868,7 @@ export function ChapterShortcutMirage({
                       key={m}
                       type="button"
                       onClick={() => handleModeChange(m)}
-                      className={`relative rounded-full px-4 py-2 font-architect text-[11px] font-bold uppercase tracking-[0.12em] transition ${
+                      className={`relative rounded-full px-3 py-1.5 font-architect text-[10px] font-bold uppercase tracking-[0.09em] transition sm:px-4 sm:py-2 sm:text-[11px] sm:tracking-[0.12em] ${
                         active
                           ? "text-[var(--bg)]"
                           : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -1011,12 +1015,18 @@ export function ChapterShortcutMirage({
                   role="img"
                   aria-label="Interactive 2D semantic distance vs probe score scatter plot of all 75 sentence pairs. Drag the horizontal tau line vertically to adjust the decision threshold."
                   onPointerMove={(e) => {
-                    if (draggingRazor) {
+                    if (draggingRazorRef.current) {
                       updateThresholdFromClientY(e.clientY);
                     }
                   }}
-                  onPointerUp={() => setDraggingRazor(false)}
-                  onPointerCancel={() => setDraggingRazor(false)}
+                  onPointerUp={() => {
+                    draggingRazorRef.current = false;
+                    setDraggingRazor(false);
+                  }}
+                  onPointerCancel={() => {
+                    draggingRazorRef.current = false;
+                    setDraggingRazor(false);
+                  }}
                 >
                   {/* Flagged contradiction zone above threshold Y */}
                   <motion.rect
@@ -1026,7 +1036,11 @@ export function ChapterShortcutMirage({
                     height={round2(Math.max(0, thresholdY - plotTop))}
                     initial={false}
                     animate={{ height: round2(Math.max(0, thresholdY - plotTop)) }}
-                    transition={{ type: "spring", stiffness: 320, damping: 34 }}
+                    transition={
+                      draggingRazor
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 320, damping: 34 }
+                    }
                     fill="var(--signal-soft)"
                     opacity={0.52}
                   />
@@ -1148,16 +1162,24 @@ export function ChapterShortcutMirage({
                     />
                   )}
 
-                  {/* Zone labels */}
+                  {/* Zone labels — top zone label placed in header band so razor never strikes through it */}
                   <text
-                    x={plotRight - 8}
-                    y={plotTop + 16}
+                    x={plotRight}
+                    y={18}
                     textAnchor="end"
                     fill="var(--signal)"
-                    opacity={0.92}
+                    opacity={0.94}
                     className="font-mono text-[9.5px] font-semibold tracking-[0.1em]"
                   >
-                    PREDICTED CONTRADICTION (SCORE ≥ τ)
+                    PREDICTED CONTRADICTION (SCORE ≥{" "}
+                    <tspan
+                      fontFamily="Georgia, serif"
+                      fontStyle="italic"
+                      fontSize="11.5"
+                    >
+                      τ
+                    </tspan>
+                    )
                   </text>
                   <text
                     x={mode === "linear_shortcut" ? plotLeft + 10 : plotRight - 8}
@@ -1335,11 +1357,27 @@ export function ChapterShortcutMirage({
                     aria-valuemin={0.05}
                     aria-valuemax={0.95}
                     aria-valuenow={threshold}
+                    style={{ touchAction: "none" }}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                      draggingRazorRef.current = true;
                       setDraggingRazor(true);
                       updateThresholdFromClientY(e.clientY);
+                    }}
+                    onPointerUp={(e) => {
+                      draggingRazorRef.current = false;
+                      setDraggingRazor(false);
+                      if ((e.currentTarget as Element).hasPointerCapture(e.pointerId)) {
+                        (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+                      }
+                    }}
+                    onPointerCancel={(e) => {
+                      draggingRazorRef.current = false;
+                      setDraggingRazor(false);
+                      if ((e.currentTarget as Element).hasPointerCapture(e.pointerId)) {
+                        (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+                      }
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "ArrowUp" || e.key === "ArrowRight") {
@@ -1350,15 +1388,16 @@ export function ChapterShortcutMirage({
                         setThreshold((t) => Math.max(0.05, Number((t - 0.02).toFixed(2))));
                       }
                     }}
-                    className="cursor-ns-resize outline-none"
+                    className="cursor-ns-resize touch-none outline-none"
                   >
                     {/* Generous invisible hit area for effortless grabbing */}
                     <rect
                       x={plotLeft}
-                      y={-14}
+                      y={-15}
                       width={plotW}
-                      height={28}
+                      height={30}
                       fill="transparent"
+                      style={{ touchAction: "none" }}
                     />
                     <line
                       x1={plotLeft}
@@ -1368,8 +1407,9 @@ export function ChapterShortcutMirage({
                       stroke="var(--ink)"
                       strokeWidth={draggingRazor ? 2.4 : 1.75}
                     />
+                    {/* Placed on right edge away from x=0 identical diamond & dense left contradiction cluster */}
                     <rect
-                      x={plotLeft + 4}
+                      x={plotRight - 100}
                       y={-11}
                       width={96}
                       height={22}
@@ -1377,13 +1417,21 @@ export function ChapterShortcutMirage({
                       fill="var(--ink)"
                     />
                     <text
-                      x={plotLeft + 52}
+                      x={plotRight - 52}
                       y={3.5}
                       textAnchor="middle"
                       fill="var(--bg)"
                       className="font-mono text-[10px] font-bold"
                     >
-                      ↕ τ = {threshold.toFixed(2)}
+                      ↕{" "}
+                      <tspan
+                        fontFamily="Georgia, serif"
+                        fontStyle="italic"
+                        fontSize="12"
+                      >
+                        τ
+                      </tspan>{" "}
+                      = {threshold.toFixed(2)}
                     </text>
                   </motion.g>
                 </svg>
@@ -1395,7 +1443,11 @@ export function ChapterShortcutMirage({
                   <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
                     <GripHorizontal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
                     <span>
-                      DRAG RAZOR ON PLOT OR SCRUB (<span className="normal-case">τ</span>)
+                      DRAG RAZOR ON PLOT OR SCRUB (
+                      <span className="font-editorial text-[13px] italic normal-case text-[var(--ink)]">
+                        τ
+                      </span>
+                      )
                     </span>
                   </div>
                   <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
@@ -1607,8 +1659,11 @@ export function ChapterShortcutMirage({
               <div className="border-t border-[var(--line)] pt-6">
                 <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.14em]">
                   <span className="text-[var(--ink-3)]">
-                    CONFUSION SPECTRUM @ <span className="normal-case">τ</span> ={" "}
-                    {threshold.toFixed(2)}
+                    CONFUSION SPECTRUM @{" "}
+                    <span className="font-editorial text-[13px] italic normal-case text-[var(--ink)]">
+                      τ
+                    </span>{" "}
+                    = {threshold.toFixed(2)}
                   </span>
                   <span className="font-semibold text-[var(--verified)]">
                     F1 {(activeSim.confusion.f1 * 100).toFixed(1)}%
@@ -2102,7 +2157,10 @@ export function ChapterShortcutMirage({
                     {r.probe_mode}
                   </span>
                   <span className="tabular-nums text-[var(--ink-3)]">
-                    τ={Number(r.threshold).toFixed(2)}
+                    <span className="font-editorial text-[13px] italic text-[var(--ink-2)]">
+                      τ
+                    </span>
+                    ={Number(r.threshold).toFixed(2)}
                   </span>
                   <span className="tabular-nums text-[var(--ink)]">
                     AUC {Number(r.computed_auc).toFixed(3)}
