@@ -56,7 +56,7 @@ export function CommandPalette({
       {
         id: "nav-00",
         group: "Sections",
-        label: "Overview — 4 Ways AI Benchmarks Mislead",
+        label: "Overview — The Research Story & 4 Findings",
         hint: "00",
         icon: Command,
         onSelect: () => onScrollTo("prologue"),

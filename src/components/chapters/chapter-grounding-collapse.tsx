@@ -53,7 +53,7 @@ const AUTOPSY_STAGES = [
     alpha: 0.65,
     status: "warn" as const,
     detail:
-      "My first compact JEPA-style text encoder (predicting sentence meaning instead of next words, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
+      "My initial 6-layer JEPA-style text encoder (0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
   },
   {
     id: 1,
@@ -474,46 +474,40 @@ export function ChapterGroundingCollapse({
             </h2>
           </div>
           <p className="ch2-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            I tested whether text-only models learn the same visual
-            relationships as an image model (
-            <code className="font-mono text-xs">DINOv2</code>) across 500
-            photo-caption pairs — without ever seeing a picture. My compact
-            JEPA-style text encoder (predicting sentence meaning instead of next
-            words, 0 images) beat a compute-matched Causal LLM (standard
-            next-word predictor) by{" "}
+            Can a model trained only on text organize concepts the same way a
+            vision model (<code className="font-mono text-xs">DINOv2</code>)
+            organizes photos? Once I caught and fixed a silent collapse bug, my
+            compact JEPA-style text encoder beat a compute-matched standard LLM
+            by{" "}
             <strong className="font-semibold text-[var(--ink)]">
               +11.0 points (0.536 vs 0.426)
             </strong>{" "}
-            once I caught and fixed a hidden collapse bug.
+            across 500 photo-caption pairs — without ever seeing an image.
           </p>
         </div>
 
         {/* Research Context Strip */}
-        <div className="ch2-reveal relative z-10 mt-9 border-l-2 border-[var(--verified)] pl-5">
+        <div className="ch2-reveal relative z-10 mt-8 border-l-2 border-[var(--verified)] pl-5">
           <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--verified)]">
-            Why I Ran This Study
+            Why This Was Step 2 of My Research
           </div>
           <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
-            After Chapter 01 showed that off-the-shelf embeddings leaned heavily
-            on surface word overlap, I trained my own{" "}
+            After Section 01 showed off-the-shelf embeddings clinging to surface
+            word overlap, I trained my own{" "}
             <strong className="font-medium text-[var(--ink)]">
               compact JEPA-style text encoders
             </strong>{" "}
-            from scratch (predicting sentence meaning instead of next words,
-            with 0 images) and pitted them against a standard next-word Causal
-            LLM given the{" "}
+            from scratch and pitted them against a standard next-word Causal LLM
+            on the{" "}
             <strong className="font-medium text-[var(--ink)]">
-              exact same compute budget (37.65 PetaFLOPs)
+              exact same training compute budget (37.65 PetaFLOPs)
             </strong>
-            . To measure whether pure text training learns genuine conceptual
-            structure rather than phrasing shortcuts, I used an outside
-            yardstick:{" "}
-            <strong className="font-medium text-[var(--ink)]">DINOv2</strong>, a
-            vision model looking at 500 real MS-COCO photo-caption pairs. When
-            scaling from 6 to 8 layers, standard training-loss graphs looked
-            completely healthy while the model quietly collapsed onto a single
-            line — step through the three saved checkpoints below to see how it
-            broke and how fixing it unlocked clean scaling.
+            . Using <strong className="font-medium text-[var(--ink)]">DINOv2</strong>{" "}
+            on 500 paired photos as an outside yardstick tested whether pure
+            text training captures real-world meaning. Scaling from 6 to 8
+            layers looked completely healthy on training-loss graphs while
+            silently collapsing onto one line — step through the three saved
+            checkpoints below to watch it break and recover.
           </p>
         </div>
 

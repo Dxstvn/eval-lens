@@ -455,15 +455,15 @@ export function ChapterAgenticRetrieval({
         </div>
 
         {/* Research Context Strip */}
-        <div className="ch3-reveal relative z-10 mt-9 border-l-2 border-[var(--amber)] pl-5">
+        <div className="ch3-reveal relative z-10 mt-8 border-l-2 border-[var(--amber)] pl-5">
           <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--amber)]">
-            Why I Ran This Study
+            Why This Was Step 3 of My Research
           </div>
           <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
-            Stronger text representations are only half the story — real AI
-            systems still break when the decision and retrieval layers around
-            them rely on naive defaults. In the third phase of my research, I
-            built two practical system benchmarks:{" "}
+            Stronger text encoders are only half the problem — real AI apps
+            still break when the decision and search layers wrapped around them
+            rely on naive defaults. In this third phase, I built two practical
+            system benchmarks:{" "}
             <strong className="font-medium text-[var(--ink)]">
               124 decision scenarios
             </strong>{" "}
@@ -472,8 +472,8 @@ export function ChapterAgenticRetrieval({
             <strong className="font-medium text-[var(--ink)]">
               36 long, messy documents
             </strong>{" "}
-            (contracts, code, and structured JSON) testing why textbook
-            overlapping text chunks quietly sabotage vector search.
+            (contracts, code, and structured JSON) testing how text-splitting
+            rules make or break exact fact lookup.
           </p>
         </div>
       </div>
@@ -987,7 +987,9 @@ export function ChapterAgenticRetrieval({
               Why Overlapping Text Chunks Break Vector Search
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-2)]">
-              Switch between overlapping chunks (
+              Second system test: once an agent calls a document search tool,
+              how you slice long files decides whether it even retrieves the
+              right fact. Switch between overlapping chunks (
               <code className="font-mono text-xs">overlap=8</code>) and clean
               structural splits (
               <code className="font-mono text-xs">overlap=0</code>) on a sample

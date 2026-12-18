@@ -51,26 +51,26 @@ const HERO_MODES: Array<{
   {
     id: "isotropic",
     label: "Healthy Spread",
-    metric: "Ch. 02 · 70.9% spread",
+    metric: "Preview · Healthy 3D Spread",
     tone: "var(--verified)",
     caption:
-      "Fixed 8-layer text encoder — outputs fill 3D space and match visual concepts (0.536)",
+      "Fixed text encoder (Section 02) — outputs spread cleanly across 3D space instead of crowding together",
   },
   {
     id: "collapsed",
     label: "1-Line Collapse",
-    metric: "Ch. 02 · 99.5% on 1 line",
+    metric: "Preview · Collapsed to 1 Line",
     tone: "var(--signal)",
     caption:
-      "Broken 8-layer run — training error fell while 99.5% of outputs flattened onto 1 line",
+      "Broken scaling run (Section 02) — training error fell while outputs silently flattened onto one line",
   },
   {
     id: "mirage",
-    label: "Shortcut Mirage",
-    metric: "Ch. 01 · 99.4% false alarm",
+    label: "Shortcut Trap",
+    metric: "Preview · Backwards Clustering",
     tone: "var(--amber)",
     caption:
-      "Off-the-shelf embeddings — contradictions sat closer, letting a classifier cheat to 0.947",
+      "Off-the-shelf embeddings (Section 01) — 1-word contradictions clustered closer than same-meaning rewrites",
   },
 ];
 
@@ -393,25 +393,25 @@ function EvalLensInner({
             backgroundColor: scrolled ? "var(--nav-bg)" : "transparent",
           }}
         >
-          <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-4 sm:px-8">
+          <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-4 sm:px-6 xl:px-8">
             {/* Editorial Serif Wordmark + Scroll-Rotating Aperture */}
             <button
               type="button"
               onClick={() => scrollTo("prologue")}
-              className="group flex min-w-0 items-center gap-3 text-left"
+              className="group flex shrink-0 items-center gap-3 text-left"
             >
               <div ref={apertureRef} className="shrink-0">
                 <OpticalApertureMark className="h-7 w-7 transition-transform duration-300 group-hover:scale-105" />
               </div>
-              <div className="flex min-w-0 items-baseline gap-2.5">
+              <div className="flex items-baseline gap-2.5">
                 <span className="font-editorial text-[1.55rem] leading-none tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
                   Eval<span className="italic text-[var(--signal)]">Lens</span>
                 </span>
                 <span
-                  className="hidden h-3.5 w-px bg-[var(--line-strong)] sm:inline-block"
+                  className="hidden h-3.5 w-px bg-[var(--line-strong)] sm:inline-block lg:hidden xl:inline-block"
                   aria-hidden="true"
                 />
-                <span className="font-architect hidden truncate text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-2)] sm:inline">
+                <span className="font-architect hidden whitespace-nowrap text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-2)] sm:inline lg:hidden xl:inline">
                   Dustin Jasmin
                 </span>
               </div>
@@ -420,7 +420,7 @@ function EvalLensInner({
             {/* Floating Sculptural Chapter Rail (Desktop) */}
             <nav
               aria-label="Walkthrough Sections"
-              className="hidden items-center gap-0.5 rounded-full border border-[var(--line)] px-1.5 py-1 backdrop-blur-xl lg:flex"
+              className="hidden shrink-0 items-center gap-0.5 rounded-full border border-[var(--line)] px-1.5 py-1 backdrop-blur-xl lg:flex"
               style={{ backgroundColor: "var(--nav-pill)" }}
             >
               {CHAPTERS.map((ch) => {
@@ -430,7 +430,7 @@ function EvalLensInner({
                     key={ch.id}
                     type="button"
                     onClick={() => scrollTo(ch.id)}
-                    className={`relative rounded-full px-3.5 py-1.5 transition ${
+                    className={`relative whitespace-nowrap rounded-full px-2.5 py-1.5 transition xl:px-3.5 ${
                       active
                         ? "text-[var(--bg)]"
                         : "text-[var(--ink-3)] hover:text-[var(--ink)]"
@@ -520,7 +520,7 @@ function EvalLensInner({
       {/* PROLOGUE: FULL-BLEED INTERACTIVE OPTICAL EXHIBITION HERO */}
       <section
         id="prologue"
-        className="relative overflow-hidden pb-14 pt-6 sm:pb-20 sm:pt-10 lg:pb-22 lg:pt-10"
+        className="relative overflow-hidden pb-12 pt-5 sm:pb-16 sm:pt-7 lg:pb-20 lg:pt-8"
       >
         {/* Subtle atmospheric radial stage wash */}
         <div
@@ -533,25 +533,25 @@ function EvalLensInner({
         />
 
         <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-6">
+          <div className="grid grid-cols-1 items-center gap-9 lg:grid-cols-12 lg:gap-6">
             {/* LEFT 7 COLS: Monumental Editorial Typography */}
             <div className="lg:col-span-7">
-              <div className="hero-eyebrow flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
-                <span className="inline-flex items-center gap-2 text-[var(--verified)]">
+              <div className="hero-eyebrow flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--ink-3)] sm:gap-x-3 sm:text-[11px] sm:tracking-[0.16em]">
+                <span className="inline-flex items-center gap-2 whitespace-nowrap text-[var(--verified)]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
                   INDEPENDENT AI RESEARCH
                 </span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>EVALUATION LAB</span>
+                <span className="whitespace-nowrap">EVALUATION LAB</span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>LIVE POSTGRESQL 17</span>
+                <span className="whitespace-nowrap">LIVE POSTGRESQL 17</span>
               </div>
 
-              <h1 className="mt-7 font-editorial text-[3.35rem] font-normal leading-[0.94] tracking-[-0.03em] text-[var(--ink)] sm:text-[5rem] lg:text-[6.2rem] xl:text-[6.85rem]">
+              <h1 className="mt-5 font-editorial text-[3.15rem] font-normal leading-[0.94] tracking-[-0.03em] text-[var(--ink)] sm:text-[4.5rem] lg:text-[4.55rem] xl:text-[5.75rem] 2xl:text-[6.4rem]">
                 <span className="block overflow-hidden pb-1">
                   <span className="hero-line-inner block">
                     Metrics lie{" "}
@@ -565,21 +565,21 @@ function EvalLensInner({
                 </span>
               </h1>
 
-              <p className="hero-sub-item mt-7 max-w-xl text-base leading-relaxed text-[var(--ink-2)] sm:text-[1.08rem]">
+              <p className="hero-sub-item mt-5 max-w-xl text-base leading-relaxed text-[var(--ink-2)] sm:text-[1.06rem]">
                 Field notes from my independent AI research — testing whether
-                compact, meaning-focused text models genuinely grasp facts,
+                smaller, meaning-focused text encoders truly understand facts,
                 visual concepts, and high-stakes decisions, and exposing four
                 ways standard benchmarks quietly mislead you. Every chart below
                 runs live against PostgreSQL 17 and inspectable HTTPS REST APIs.
               </p>
 
-              <div className="hero-sub-item mt-9 flex flex-wrap items-center gap-3.5">
+              <div className="hero-sub-item mt-7 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
-                  onClick={() => scrollTo("chapter-01")}
+                  onClick={() => scrollTo("research-story")}
                   className="group inline-flex items-center gap-3 rounded-full bg-[var(--ink)] px-7 py-3.5 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--bg)] transition hover:opacity-90"
                 >
-                  <span>Explore the 4 Findings</span>
+                  <span>Read the Research Story</span>
                   <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
                 </button>
 
@@ -604,7 +604,7 @@ function EvalLensInner({
             {/* RIGHT 5 COLS: Live Interactive 3D Semantic Manifold Observatory */}
             <div className="hero-stage-parallax hero-stage-canvas relative lg:col-span-5">
               {/* Clean non-overlapping telemetry header above canvas */}
-              <div className="mx-auto flex max-w-[460px] items-center justify-between gap-3 px-1 pb-1 font-mono text-[10px] uppercase tracking-[0.13em]">
+              <div className="mx-auto flex max-w-[440px] items-center justify-between gap-3 px-1 pb-1 font-mono text-[10px] uppercase tracking-[0.13em]">
                 <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[var(--ink-3)]">
                   <Move3d className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
                   <span>
@@ -613,21 +613,21 @@ function EvalLensInner({
                   </span>
                 </span>
                 <span
-                  className="shrink-0 whitespace-nowrap normal-case font-semibold tabular-nums tracking-[0.05em]"
+                  className="shrink-0 whitespace-nowrap normal-case font-semibold tracking-[0.04em]"
                   style={{ color: activeHeroModeMeta.tone }}
                 >
                   {activeHeroModeMeta.metric}
                 </span>
               </div>
 
-              <div className="relative mx-auto aspect-square w-full max-w-[440px]">
+              <div className="relative mx-auto aspect-square w-full max-w-[390px] xl:max-w-[420px]">
                 <HeroOpticalCanvas mode={heroMode} />
               </div>
 
               {/* Tactile 3-State Physical Geometry Switcher */}
-              <div className="mx-auto mt-2 flex max-w-[460px] flex-col items-center gap-2.5">
+              <div className="mx-auto mt-2 flex max-w-[440px] flex-col items-center gap-2.5">
                 <div
-                  className="inline-flex flex-wrap justify-center gap-1 rounded-2xl border border-[var(--line)] p-1 backdrop-blur-md sm:rounded-full"
+                  className="inline-flex flex-nowrap justify-center gap-0.5 rounded-full border border-[var(--line)] p-1 backdrop-blur-md sm:gap-1"
                   style={{ backgroundColor: "var(--nav-pill)" }}
                   role="group"
                   aria-label="Hero 3D geometry state"
@@ -639,7 +639,7 @@ function EvalLensInner({
                         key={m.id}
                         type="button"
                         onClick={() => setHeroMode(m.id)}
-                        className={`relative rounded-full px-3.5 py-1.5 font-mono text-[10.5px] font-medium transition ${
+                        className={`relative whitespace-nowrap rounded-full px-2.5 py-1.5 font-mono text-[9.5px] font-medium transition sm:px-3.5 sm:text-[10.5px] ${
                           active
                             ? "text-[var(--bg)]"
                             : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -661,7 +661,7 @@ function EvalLensInner({
                     );
                   })}
                 </div>
-                <p className="text-center font-mono text-[11px] text-[var(--ink-3)]">
+                <p className="text-center font-mono text-[11px] leading-relaxed text-[var(--ink-3)]">
                   {activeHeroModeMeta.caption}
                 </p>
               </div>
@@ -669,7 +669,10 @@ function EvalLensInner({
           </div>
 
           {/* EDITORIAL RESEARCH STORY: GROUNDING CONTEXT BEFORE THE NUMBERS */}
-          <div className="hero-story-band mt-10 border-t border-[var(--line)] pt-8 lg:mt-12 lg:pt-10">
+          <div
+            id="research-story"
+            className="hero-story-band mt-8 scroll-mt-20 border-t border-[var(--line)] pt-7 lg:mt-10 lg:pt-8"
+          >
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
               <div className="lg:col-span-4">
                 <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--signal)]">
@@ -681,43 +684,56 @@ function EvalLensInner({
                   was <em className="italic text-[var(--ink-2)]">actually for.</em>
                 </h2>
                 <p className="mt-3 font-mono text-[11px] leading-relaxed text-[var(--ink-3)]">
-                  4 linked studies · real datasets · zero mocked charts
+                  4 studies across 3 interactive labs · live PG 17 stack
                 </p>
               </div>
 
               <div className="space-y-3.5 text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-8">
                 <p>
-                  Most modern AI models are trained to guess the next word in a
+                  Most modern AI models learn by guessing the next word in a
                   sentence. In my independent research, I set out to test a
-                  different approach: training smaller, meaning-focused text
+                  different path: training smaller, meaning-focused text
                   encoders (
                   <strong className="font-medium text-[var(--ink)]">
                     JEPA-style models
                   </strong>{" "}
                   that predict the meaning of a passage rather than individual
                   words, without ever seeing images) and checking whether they
-                  hold up once plugged into real decision-making and search
+                  hold up once wired into real decision-making and search
                   systems.
                 </p>
                 <p>
-                  Before trusting any new architecture, I had to trust the
-                  measuring sticks. I started by stress-testing off-the-shelf
-                  sentence embeddings on 1-word factual contradictions (Ch. 01),
-                  then trained my own compact text-only encoders from scratch
-                  against an equal-compute standard LLM and compared their
-                  concept maps against a vision model (Ch. 02), and finally
-                  evaluated how models behave inside high-stakes agent routing
-                  and long-document search pipelines (Ch. 03). At every step, a
-                  headline metric pointed the wrong way until I opened the hood.
-                  The four findings below summarize what broke — and how each
-                  failure was caught and fixed.
+                  Before trusting any new model, I had to trust the measuring
+                  sticks. I audited off-the-shelf sentence embeddings on 1-word
+                  factual contradictions (
+                  <strong className="font-medium text-[var(--ink)]">
+                    Section 01
+                  </strong>
+                  ), trained my own compact text-only encoders from scratch
+                  against an equal-compute standard LLM and checked their
+                  concept maps against a vision model (
+                  <strong className="font-medium text-[var(--ink)]">
+                    Section 02
+                  </strong>
+                  ), and stress-tested high-stakes agent routing plus
+                  long-document search pipelines (
+                  <strong className="font-medium text-[var(--ink)]">
+                    Section 03
+                  </strong>
+                  ). At every stage, a headline score pointed the wrong way
+                  until I looked under the hood.{" "}
+                  <strong className="font-medium text-[var(--ink)]">
+                    Section 04
+                  </strong>{" "}
+                  exposes the live PostgreSQL 17 tables and APIs backing the
+                  four findings summarized below.
                 </p>
               </div>
             </div>
           </div>
 
           {/* DE-TABULARIZED ARCHITECTURAL THESIS PILLARS (Zero box walls / zero table borders) */}
-          <div className="mt-8 border-t border-[var(--line)] pt-7 lg:mt-10">
+          <div className="mt-7 border-t border-[var(--line)] pt-6 lg:mt-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
               <span>Key Findings at a Glance</span>
               <span>Select any result to jump to its interactive lab</span>

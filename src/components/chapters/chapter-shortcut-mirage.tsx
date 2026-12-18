@@ -722,42 +722,45 @@ export function ChapterShortcutMirage({
           </div>
           <p className="ch1-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
             AI embeddings turn sentences into coordinates so similar meanings
-            sit close together. But change one critical word — a dosage, a
-            &ldquo;not,&rdquo; or who did what — and 90% of the words stay the
-            same, making contradictions sit{" "}
+            sit near each other. Change one critical word — a dosage, a
+            &ldquo;not,&rdquo; or who did what — and ~90% of the wording stays
+            identical, pulling contradictions{" "}
             <strong className="font-semibold text-[var(--ink)]">closer</strong>{" "}
-            together than reworded sentences that mean the exact same thing.
+            together than reworded sentences that mean the same thing.
           </p>
         </div>
 
         {/* Research Context Strip */}
-        <div className="ch1-reveal relative z-10 mt-9 border-l-2 border-[var(--signal)] pl-5">
+        <div className="ch1-reveal relative z-10 mt-8 border-l-2 border-[var(--signal)] pl-5">
           <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--signal)]">
-            Why I Ran This Study
+            Why This Was Step 1 of My Research
           </div>
           <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
             Before training my own text encoders from scratch, I needed a
-            baseline check: do widely used off-the-shelf sentence embeddings
-            (like <strong className="font-medium text-[var(--ink)]">SONAR</strong>
-            ) actually preserve fine-grained facts — dosages, negations, dates,
-            and who did what — or mostly shared words? I built{" "}
+            trustworthy baseline: do widely used off-the-shelf embeddings (like{" "}
+            <strong className="font-medium text-[var(--ink)]">SONAR</strong>)
+            actually preserve fine-grained facts, or mostly surface wording? I
+            assembled{" "}
             <strong className="font-medium text-[var(--ink)]">
               75 controlled sentence pairs
             </strong>{" "}
-            (50 one-word contradictions and 25 reworded same-meaning pairs
-            across medicine, science, law, and everyday text). A standard
-            classifier first scored{" "}
-            <strong className="font-medium text-[var(--ink)]">0.947</strong>{" "}
-            out of 1.0, which looked like a clear pass — until an
-            identical-sentence sanity check exposed that it had cheated by
-            flipping the distance rule. Below, compare two real clinical pairs
-            side by side, then test the detector yourself.
+            (50 one-word contradictions and 25 same-meaning rewrites across
+            medicine, science, law, and everyday text). A standard classifier
+            first posted{" "}
+            <strong className="font-medium text-[var(--ink)]">0.947</strong> out
+            of 1.0 — until an identical-sentence sanity check exposed that it
+            had cheated by flipping the distance rule.
           </p>
         </div>
 
         {/* DE-TABULARIZED OPEN-AIR CLINICAL SPECIMEN CALIPER (num_03 vs par_05) */}
         {num03 && par05 && (
-          <div className="ch1-specimen-stage relative z-10 mt-14 grid grid-cols-1 gap-10 border-t border-[var(--line)] pt-10 md:grid-cols-2 md:gap-14">
+          <div className="ch1-specimen-stage relative z-10 mt-10 border-t border-[var(--line)] pt-8">
+            <p className="mb-7 font-mono text-[11px] text-[var(--ink-3)]">
+              Compare two real medical pairs from the 75-pair benchmark — click
+              either example to inspect its word diff below:
+            </p>
+            <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-14">
             {/* Contradiction specimen */}
             <button
               type="button"
@@ -849,6 +852,7 @@ export function ChapterShortcutMirage({
                 </div>
               </div>
             </button>
+            </div>
           </div>
         )}
       </div>
