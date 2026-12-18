@@ -730,6 +730,31 @@ export function ChapterShortcutMirage({
           </p>
         </div>
 
+        {/* Research Context Strip */}
+        <div className="ch1-reveal relative z-10 mt-9 border-l-2 border-[var(--signal)] pl-5">
+          <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--signal)]">
+            Why I Ran This Study
+          </div>
+          <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
+            Before training my own text encoders from scratch, I needed a
+            baseline check: do widely used off-the-shelf sentence embeddings
+            (like <strong className="font-medium text-[var(--ink)]">SONAR</strong>
+            ) actually preserve fine-grained facts — dosages, negations, dates,
+            and who did what — or mostly shared words? I built{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              75 controlled sentence pairs
+            </strong>{" "}
+            (50 one-word contradictions and 25 reworded same-meaning pairs
+            across medicine, science, law, and everyday text). A standard
+            classifier first scored{" "}
+            <strong className="font-medium text-[var(--ink)]">0.947</strong>{" "}
+            out of 1.0, which looked like a clear pass — until an
+            identical-sentence sanity check exposed that it had cheated by
+            flipping the distance rule. Below, compare two real clinical pairs
+            side by side, then test the detector yourself.
+          </p>
+        </div>
+
         {/* DE-TABULARIZED OPEN-AIR CLINICAL SPECIMEN CALIPER (num_03 vs par_05) */}
         {num03 && par05 && (
           <div className="ch1-specimen-stage relative z-10 mt-14 grid grid-cols-1 gap-10 border-t border-[var(--line)] pt-10 md:grid-cols-2 md:gap-14">
@@ -1786,6 +1811,11 @@ export function ChapterShortcutMirage({
                     {pairs.length} / {initialPairs.length}
                   </span>
                 </div>
+                <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ink-2)]">
+                  Browse all 75 pairs from this baseline audit — including 5
+                  clinical examples where one changed word alters patient safety
+                  — and save review notes straight to PostgreSQL.
+                </p>
               </div>
               <button
                 type="button"

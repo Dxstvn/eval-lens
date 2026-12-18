@@ -522,6 +522,25 @@ export function ChapterSystemsStack({
           </p>
         </div>
 
+        {/* Research Context Strip */}
+        <div className="ch4-reveal relative z-10 mt-9 border-l-2 border-[var(--telemetry)] pl-5">
+          <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--telemetry)]">
+            Why Ship Research as a Live App
+          </div>
+          <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
+            Most evaluation write-ups end as frozen screenshots where readers
+            can&apos;t inspect the raw records or try breaking the thresholds
+            themselves. I built EvalLens end-to-end so every dataset from
+            Chapters 01–03 lives in{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              Supabase PostgreSQL 17
+            </strong>{" "}
+            behind live, Zod-validated HTTPS routes — try firing any endpoint
+            below, triggering a real 400 validation rejection, or clicking any
+            table in the schema graph.
+          </p>
+        </div>
+
         {/* STAGE 4A: Open-Air Optical Request Conduit (Zero boxed cards) */}
         <div className="relative z-10 mt-14 border-t border-[var(--line)] pt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">

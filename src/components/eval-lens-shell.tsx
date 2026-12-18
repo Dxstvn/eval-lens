@@ -50,24 +50,27 @@ const HERO_MODES: Array<{
 }> = [
   {
     id: "isotropic",
-    label: "Healthy (70.9%)",
-    metric: "70.9% space used",
+    label: "Healthy Spread",
+    metric: "Ch. 02 · 70.9% spread",
     tone: "var(--verified)",
-    caption: "Outputs use full 3D space · 0.536 vision match",
+    caption:
+      "Fixed 8-layer text encoder — outputs fill 3D space and match visual concepts (0.536)",
   },
   {
     id: "collapsed",
-    label: "Collapsed (9.2%)",
-    metric: "99.5% on 1 line",
+    label: "1-Line Collapse",
+    metric: "Ch. 02 · 99.5% on 1 line",
     tone: "var(--signal)",
-    caption: "Hidden collapse · training error fell while outputs flattened to 1 line",
+    caption:
+      "Broken 8-layer run — training error fell while 99.5% of outputs flattened onto 1 line",
   },
   {
     id: "mirage",
-    label: "Shortcut (0.947)",
-    metric: "99.4% false alarm",
+    label: "Shortcut Mirage",
+    metric: "Ch. 01 · 99.4% false alarm",
     tone: "var(--amber)",
-    caption: "Contradictions sit closer · classifier cheated by flipping the rule",
+    caption:
+      "Off-the-shelf embeddings — contradictions sat closer, letting a classifier cheat to 0.947",
   },
 ];
 
@@ -276,6 +279,17 @@ function EvalLensInner({
             "-=0.65"
           )
           .fromTo(
+            ".hero-story-band",
+            { y: 16, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.6,
+              clearProps: "transform,opacity",
+            },
+            "-=0.55"
+          )
+          .fromTo(
             ".hero-index-pillar",
             { y: 18, opacity: 0 },
             {
@@ -285,7 +299,7 @@ function EvalLensInner({
               stagger: 0.08,
               clearProps: "transform,opacity",
             },
-            "-=0.5"
+            "-=0.45"
           );
 
         // Gentle vertical parallax drift on the hero 3D stage as you leave Prologue
@@ -323,7 +337,7 @@ function EvalLensInner({
       kicker: "FAKE HIGH SCORE",
       metric: "0.947 → 0.316",
       caption:
-        "Score plunged from 0.947 to 0.316 on role swaps once shortcuts were blocked",
+        "Contradiction test score fell from 0.947 to 0.316 on role swaps once a detector's word-overlap shortcut was blocked",
       tone: "var(--signal)",
     },
     {
@@ -332,7 +346,7 @@ function EvalLensInner({
       kicker: "TEXT-TO-VISION",
       metric: "0.536 vs 0.426",
       caption:
-        "Text-only meaning encoder (JEPA-style) beat a same-compute LLM on visual concepts",
+        "Text-only meaning encoder (JEPA-style, 0 images) beat a same-compute LLM on visual concept matching",
       tone: "var(--verified)",
     },
     {
@@ -341,7 +355,7 @@ function EvalLensInner({
       kicker: "HIDDEN COLLAPSE",
       metric: "9.2% → 70.9%",
       caption:
-        "Usable output spread restored after fixing a hidden 1-line collapse bug",
+        "Usable output space restored after catching a silent 1-line collapse bug during model scaling",
       tone: "var(--telemetry)",
     },
     {
@@ -350,7 +364,7 @@ function EvalLensInner({
       kicker: "AGENTS & SEARCH",
       metric: "100% · 36/36",
       caption:
-        "Cost-aware agent decisions & exact document search without chunk overlap",
+        "100% net value on high-stakes agent routing and 36/36 exact answers found without chunk overlap",
       tone: "var(--amber)",
     },
   ];
@@ -525,20 +539,16 @@ function EvalLensInner({
               <div className="hero-eyebrow flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <span className="inline-flex items-center gap-2 text-[var(--verified)]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
-                  INTERACTIVE AI AUDIT
+                  INDEPENDENT AI RESEARCH
                 </span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>75 SENTENCE PAIRS</span>
+                <span>EVALUATION LAB</span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>EQUAL-COMPUTE TESTS</span>
-                <span className="hidden sm:inline" aria-hidden="true">
-                  /
-                </span>
-                <span>POSTGRESQL 17</span>
+                <span>LIVE POSTGRESQL 17</span>
               </div>
 
               <h1 className="mt-7 font-editorial text-[3.35rem] font-normal leading-[0.94] tracking-[-0.03em] text-[var(--ink)] sm:text-[5rem] lg:text-[6.2rem] xl:text-[6.85rem]">
@@ -556,11 +566,11 @@ function EvalLensInner({
               </h1>
 
               <p className="hero-sub-item mt-7 max-w-xl text-base leading-relaxed text-[var(--ink-2)] sm:text-[1.08rem]">
-                An interactive full-stack lab walking through four ways AI
-                models fool standard tests — fake high accuracy scores, hidden
-                model collapse, high-stakes agent mistakes, and document search
-                bugs — powered live by PostgreSQL 17 and inspectable HTTPS REST
-                APIs.
+                Field notes from my independent AI research — testing whether
+                compact, meaning-focused text models genuinely grasp facts,
+                visual concepts, and high-stakes decisions, and exposing four
+                ways standard benchmarks quietly mislead you. Every chart below
+                runs live against PostgreSQL 17 and inspectable HTTPS REST APIs.
               </p>
 
               <div className="hero-sub-item mt-9 flex flex-wrap items-center gap-3.5">
@@ -594,16 +604,16 @@ function EvalLensInner({
             {/* RIGHT 5 COLS: Live Interactive 3D Semantic Manifold Observatory */}
             <div className="hero-stage-parallax hero-stage-canvas relative lg:col-span-5">
               {/* Clean non-overlapping telemetry header above canvas */}
-              <div className="mx-auto flex max-w-[440px] items-center justify-between gap-3 px-1 pb-1 font-mono text-[10px] uppercase tracking-[0.14em]">
-                <span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]">
+              <div className="mx-auto flex max-w-[460px] items-center justify-between gap-3 px-1 pb-1 font-mono text-[10px] uppercase tracking-[0.13em]">
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[var(--ink-3)]">
                   <Move3d className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
                   <span>
                     Drag to rotate
-                    <span className="hidden sm:inline"> · Hover to ripple</span>
+                    <span className="hidden sm:inline"> · Hover</span>
                   </span>
                 </span>
                 <span
-                  className="shrink-0 normal-case font-semibold tabular-nums tracking-[0.06em]"
+                  className="shrink-0 whitespace-nowrap normal-case font-semibold tabular-nums tracking-[0.05em]"
                   style={{ color: activeHeroModeMeta.tone }}
                 >
                   {activeHeroModeMeta.metric}
@@ -658,34 +668,88 @@ function EvalLensInner({
             </div>
           </div>
 
-          {/* DE-TABULARIZED ARCHITECTURAL THESIS PILLARS (Zero box walls / zero table borders) */}
-          <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-7 border-t border-[var(--line)] pt-7 sm:grid-cols-2 lg:mt-10 lg:grid-cols-4">
-            {heroPillars.map((pillar) => (
-              <button
-                key={pillar.num}
-                type="button"
-                onClick={() => scrollTo(pillar.chapter)}
-                className="hero-index-pillar group flex flex-col justify-between text-left transition-colors"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-architect text-[10.5px] font-bold uppercase tracking-[0.18em] text-[var(--ink-3)]">
-                      {pillar.num} — {pillar.kicker}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--ink)] group-hover:opacity-100" />
-                  </div>
-                  <div
-                    className="mt-3 font-editorial text-[2.35rem] leading-none tracking-[-0.02em] tabular-nums sm:text-[2.6rem]"
-                    style={{ color: pillar.tone }}
-                  >
-                    {pillar.metric}
-                  </div>
+          {/* EDITORIAL RESEARCH STORY: GROUNDING CONTEXT BEFORE THE NUMBERS */}
+          <div className="hero-story-band mt-10 border-t border-[var(--line)] pt-8 lg:mt-12 lg:pt-10">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
+              <div className="lg:col-span-4">
+                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--signal)]">
+                  00 — THE RESEARCH STORY
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-[var(--ink-2)] transition group-hover:text-[var(--ink)]">
-                  {pillar.caption}
+                <h2 className="mt-2.5 font-editorial text-[1.95rem] leading-[1.06] tracking-[-0.02em] text-[var(--ink)] sm:text-[2.25rem]">
+                  What this research
+                  <br />
+                  was <em className="italic text-[var(--ink-2)]">actually for.</em>
+                </h2>
+                <p className="mt-3 font-mono text-[11px] leading-relaxed text-[var(--ink-3)]">
+                  4 linked studies · real datasets · zero mocked charts
                 </p>
-              </button>
-            ))}
+              </div>
+
+              <div className="space-y-3.5 text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-8">
+                <p>
+                  Most modern AI models are trained to guess the next word in a
+                  sentence. In my independent research, I set out to test a
+                  different approach: training smaller, meaning-focused text
+                  encoders (
+                  <strong className="font-medium text-[var(--ink)]">
+                    JEPA-style models
+                  </strong>{" "}
+                  that predict the meaning of a passage rather than individual
+                  words, without ever seeing images) and checking whether they
+                  hold up once plugged into real decision-making and search
+                  systems.
+                </p>
+                <p>
+                  Before trusting any new architecture, I had to trust the
+                  measuring sticks. I started by stress-testing off-the-shelf
+                  sentence embeddings on 1-word factual contradictions (Ch. 01),
+                  then trained my own compact text-only encoders from scratch
+                  against an equal-compute standard LLM and compared their
+                  concept maps against a vision model (Ch. 02), and finally
+                  evaluated how models behave inside high-stakes agent routing
+                  and long-document search pipelines (Ch. 03). At every step, a
+                  headline metric pointed the wrong way until I opened the hood.
+                  The four findings below summarize what broke — and how each
+                  failure was caught and fixed.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* DE-TABULARIZED ARCHITECTURAL THESIS PILLARS (Zero box walls / zero table borders) */}
+          <div className="mt-8 border-t border-[var(--line)] pt-7 lg:mt-10">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span>Key Findings at a Glance</span>
+              <span>Select any result to jump to its interactive lab</span>
+            </div>
+            <div className="grid grid-cols-1 gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+              {heroPillars.map((pillar) => (
+                <button
+                  key={pillar.num}
+                  type="button"
+                  onClick={() => scrollTo(pillar.chapter)}
+                  className="hero-index-pillar group flex flex-col justify-between text-left transition-colors"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-architect text-[10.5px] font-bold uppercase tracking-[0.18em] text-[var(--ink-3)]">
+                        {pillar.num} — {pillar.kicker}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--ink)] group-hover:opacity-100" />
+                    </div>
+                    <div
+                      className="mt-3 font-editorial text-[2.35rem] leading-none tracking-[-0.02em] tabular-nums sm:text-[2.6rem]"
+                      style={{ color: pillar.tone }}
+                    >
+                      {pillar.metric}
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-[var(--ink-2)] transition group-hover:text-[var(--ink)]">
+                    {pillar.caption}
+                  </p>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>

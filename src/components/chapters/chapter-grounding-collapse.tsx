@@ -53,7 +53,7 @@ const AUTOPSY_STAGES = [
     alpha: 0.65,
     status: "warn" as const,
     detail:
-      "Our first compact JEPA-style text encoder (predicting sentence meaning instead of next words, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
+      "My first compact JEPA-style text encoder (predicting sentence meaning instead of next words, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
   },
   {
     id: 1,
@@ -474,17 +474,46 @@ export function ChapterGroundingCollapse({
             </h2>
           </div>
           <p className="ch2-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            We tested whether text-only models learn the same visual
+            I tested whether text-only models learn the same visual
             relationships as an image model (
             <code className="font-mono text-xs">DINOv2</code>) across 500
-            photo-caption pairs — without ever seeing a picture. Our compact
+            photo-caption pairs — without ever seeing a picture. My compact
             JEPA-style text encoder (predicting sentence meaning instead of next
             words, 0 images) beat a compute-matched Causal LLM (standard
             next-word predictor) by{" "}
             <strong className="font-semibold text-[var(--ink)]">
               +11.0 points (0.536 vs 0.426)
             </strong>{" "}
-            once we caught and fixed a hidden collapse bug.
+            once I caught and fixed a hidden collapse bug.
+          </p>
+        </div>
+
+        {/* Research Context Strip */}
+        <div className="ch2-reveal relative z-10 mt-9 border-l-2 border-[var(--verified)] pl-5">
+          <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--verified)]">
+            Why I Ran This Study
+          </div>
+          <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
+            After Chapter 01 showed that off-the-shelf embeddings leaned heavily
+            on surface word overlap, I trained my own{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              compact JEPA-style text encoders
+            </strong>{" "}
+            from scratch (predicting sentence meaning instead of next words,
+            with 0 images) and pitted them against a standard next-word Causal
+            LLM given the{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              exact same compute budget (37.65 PetaFLOPs)
+            </strong>
+            . To measure whether pure text training learns genuine conceptual
+            structure rather than phrasing shortcuts, I used an outside
+            yardstick:{" "}
+            <strong className="font-medium text-[var(--ink)]">DINOv2</strong>, a
+            vision model looking at 500 real MS-COCO photo-caption pairs. When
+            scaling from 6 to 8 layers, standard training-loss graphs looked
+            completely healthy while the model quietly collapsed onto a single
+            line — step through the three saved checkpoints below to see how it
+            broke and how fixing it unlocked clean scaling.
           </p>
         </div>
 
@@ -815,7 +844,7 @@ export function ChapterGroundingCollapse({
             <div>
               <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <Eye className="h-3.5 w-3.5 text-[var(--verified)]" />
-                <span>HOW WE MEASURE IT · VISUAL NEIGHBOR OVERLAP</span>
+                <span>HOW IT&apos;S MEASURED · VISUAL NEIGHBOR OVERLAP</span>
               </div>
               <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
                 Do Vision &amp; Text Models Group the Same Concepts?
@@ -1079,7 +1108,17 @@ export function ChapterGroundingCollapse({
         </div>
 
         {/* Stage 2C: Open-Air FLOP-Matched Shootout + Few-Shot Scaling */}
-        <div className="mt-20 grid grid-cols-1 gap-14 border-t border-[var(--line)] pt-14 lg:grid-cols-12">
+        <div className="mt-20 border-t border-[var(--line)] pt-14">
+          <p className="mb-10 max-w-3xl text-sm leading-relaxed text-[var(--ink-2)]">
+            <strong className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--ink)]">
+              Verifying Beyond One Metric —{" "}
+            </strong>
+            To confirm the collapse fix wasn&apos;t a single-score fluke, I
+            checked all 6 saved models across four independent alignment metrics
+            and measured how well each model bridges to photos with only 10 to
+            500 paired examples.
+          </p>
+          <div className="grid grid-cols-1 gap-14 lg:grid-cols-12">
           {/* LEFT 7 COLS: Multi-Metric PostgreSQL Benchmark Shootout */}
           <div className="lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1337,6 +1376,7 @@ export function ChapterGroundingCollapse({
                 })}
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>

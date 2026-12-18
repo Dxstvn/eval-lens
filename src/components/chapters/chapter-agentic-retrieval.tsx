@@ -453,6 +453,29 @@ export function ChapterAgenticRetrieval({
             the wrong section.
           </p>
         </div>
+
+        {/* Research Context Strip */}
+        <div className="ch3-reveal relative z-10 mt-9 border-l-2 border-[var(--amber)] pl-5">
+          <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--amber)]">
+            Why I Ran This Study
+          </div>
+          <p className="mt-1.5 max-w-4xl text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px]">
+            Stronger text representations are only half the story — real AI
+            systems still break when the decision and retrieval layers around
+            them rely on naive defaults. In the third phase of my research, I
+            built two practical system benchmarks:{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              124 decision scenarios
+            </strong>{" "}
+            testing when an agent should answer, call a tool, think longer, or
+            escalate when wrong answers hurt far more than cautious checks, and{" "}
+            <strong className="font-medium text-[var(--ink)]">
+              36 long, messy documents
+            </strong>{" "}
+            (contracts, code, and structured JSON) testing why textbook
+            overlapping text chunks quietly sabotage vector search.
+          </p>
+        </div>
       </div>
 
       {/* STAGE 3A: FULL-BLEED OPEN-AIR DIRECT-MANIPULATION DECISION POLICY FIELD */}
@@ -481,7 +504,9 @@ export function ChapterAgenticRetrieval({
                 When wrong answers carry heavy stakes (default 4×), blindly
                 guessing loses value overall. A cost-aware router shifts
                 borderline requests to tool checks or escalation — keeping net
-                value at 100% while fixed cutoff rules go negative (−8.7%).
+                value at 100% while fixed cutoff rules go negative (−8.7%). Drag
+                the crosshair or adjust the stakes slider to see how the safety
+                zones respond.
               </p>
             </div>
             <div className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[var(--ink-2)]">

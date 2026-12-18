@@ -37,7 +37,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "EvalLens · Dustin Jasmin — AI Evaluation & Failure-Mode Lab",
   description:
-    "An interactive full-stack lab showing four ways AI benchmarks can mislead you — fake high accuracy scores, hidden model collapse, high-stakes decision mistakes, and document search bugs — backed live by PostgreSQL 17 and inspectable HTTPS APIs.",
+    "Field notes and an interactive full-stack lab from independent AI research — showing four ways AI benchmarks quietly mislead you across text embeddings, compact meaning encoders, high-stakes agents, and document search, backed live by PostgreSQL 17.",
 };
 
 export const viewport: Viewport = {
