@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Database,
   Filter,
+  GripHorizontal,
   MessageSquarePlus,
   Save,
   Search,
@@ -15,6 +16,7 @@ import {
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { useTrace } from "@/lib/traced-fetch";
 import { simulateProbe } from "@/lib/probe-math";
@@ -136,18 +138,18 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
   );
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between font-mono text-[11px]">
-        <span className="uppercase tracking-[0.14em] text-[var(--ink-3)]">
+    <div className="space-y-3">
+      <div className="flex items-center justify-between font-mono text-[10.5px]">
+        <span className="uppercase tracking-[0.16em] text-[var(--ink-3)]">
           Token-Level Surface Diff
         </span>
-        <span className="rounded border border-[var(--line)] bg-[var(--well)] px-2 py-0.5 tabular-nums text-[var(--ink-2)]">
+        <span className="tabular-nums text-[var(--ink-2)]">
           {overlapPct}% lexical overlap
         </span>
       </div>
-      <div className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] bg-[var(--well)]/60 text-[13px] leading-relaxed">
-        <div className="px-3.5 py-2.5">
-          <span className="mr-2.5 inline-block w-4 font-mono text-[10px] font-bold text-[var(--ink-3)]">
+      <div className="space-y-3 border-l-2 border-[var(--line-strong)] pl-4 text-[14.5px] leading-relaxed">
+        <div>
+          <span className="mr-2.5 inline-block font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">
             A
           </span>
           {wordsA.map((w, idx) => {
@@ -158,7 +160,7 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
                 key={`a-${idx}`}
                 className={
                   diff
-                    ? "mr-1 inline-block rounded bg-[var(--amber-soft)] px-1 py-0.5 font-semibold text-[var(--amber)]"
+                    ? "mr-1 inline-block rounded bg-[var(--amber-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--amber)]"
                     : "mr-1 text-[var(--ink)]"
                 }
               >
@@ -167,8 +169,8 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
             );
           })}
         </div>
-        <div className="px-3.5 py-2.5">
-          <span className="mr-2.5 inline-block w-4 font-mono text-[10px] font-bold text-[var(--ink-3)]">
+        <div className="border-t border-[var(--line)] pt-2.5">
+          <span className="mr-2.5 inline-block font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">
             B
           </span>
           {wordsB.map((w, idx) => {
@@ -179,8 +181,8 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
                 key={`b-${idx}`}
                 className={
                   diff
-                    ? "mr-1 inline-block rounded bg-[var(--signal-soft)] px-1 py-0.5 font-semibold text-[var(--signal)]"
-                    : "mr-1 text-[var(--ink)]"
+                    ? "mr-1 inline-block rounded bg-[var(--signal-soft)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[var(--signal)]"
+                    : "mr-1 text-[var(--ink-2)]"
                 }
               >
                 {w}
@@ -212,6 +214,7 @@ export function ChapterShortcutMirage({
 
   const [mode, setMode] = useState<ProbeMode>("linear_shortcut");
   const [threshold, setThreshold] = useState<number>(0.5);
+  const [draggingRazor, setDraggingRazor] = useState<boolean>(false);
   const [includeIdentical, setIncludeIdentical] = useState<boolean>(true);
   const [pairs, setPairs] = useState<EvalPair[]>(initialPairs);
   const [selectedPairId, setSelectedPairId] = useState<string>("num_03");
@@ -241,6 +244,8 @@ export function ChapterShortcutMirage({
   } | null>(null);
   const [annSubmitting, setAnnSubmitting] = useState(false);
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const scatterSvgRef = useRef<SVGSVGElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const simSeqRef = useRef(0);
@@ -256,6 +261,59 @@ export function ChapterShortcutMirage({
       simAbortRef.current?.abort();
       pairsAbortRef.current?.abort();
     };
+  }, []);
+
+  // GSAP ScrollTrigger Chapter Choreography
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || prefersReducedMotion()) return;
+    const { gsap } = getGsap();
+
+    const ctx = gsap.context(() => {
+      gsap.to(".ch1-watermark", {
+        yPercent: -18,
+        ease: "none",
+        scrollTrigger: {
+          trigger: el,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      gsap.fromTo(
+        ".ch1-reveal",
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.68,
+          stagger: 0.1,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: ".ch1-header",
+            start: "top 86%",
+            once: true,
+          },
+        }
+      );
+
+      gsap.from(".ch1-caliper-fill", {
+        scaleX: 0,
+        transformOrigin: "0% 50%",
+        duration: 1.05,
+        stagger: 0.16,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: ".ch1-specimen-stage",
+          start: "top 82%",
+          once: true,
+        },
+      });
+    }, el);
+
+    return () => ctx.revert();
   }, []);
 
   const queryFilteredPairs = useCallback(
@@ -302,7 +360,7 @@ export function ChapterShortcutMirage({
     queryFilteredPairs("all", true, "");
   }, [externalClinicalSignal, queryFilteredPairs]);
 
-  // Instant 60fps simulation while scrubbing
+  // Instant 60fps simulation while dragging or scrubbing
   const instantSim = useMemo(
     () => simulateProbe(initialPairs, mode, threshold, includeIdentical),
     [initialPairs, mode, threshold, includeIdentical]
@@ -316,7 +374,7 @@ export function ChapterShortcutMirage({
       ? serverSim
       : instantSim;
 
-  // Debounced live HTTPS API call on interactive state change with AbortController + sequence guard
+  // Debounced live HTTPS API call with AbortController + sequence guard
   useEffect(() => {
     const delay = hasMountedSim.current ? 280 : 650;
     hasMountedSim.current = true;
@@ -424,10 +482,7 @@ export function ChapterShortcutMirage({
   }, [initialPairs]);
 
   const selectedPair = useMemo(
-    () =>
-      pairLookup.get(selectedPairId) ??
-      pairs[0] ??
-      initialPairs[0],
+    () => pairLookup.get(selectedPairId) ?? pairs[0] ?? initialPairs[0],
     [pairLookup, pairs, initialPairs, selectedPairId]
   );
 
@@ -531,11 +586,11 @@ export function ChapterShortcutMirage({
     return m;
   }, [activeSim.scoredPairs]);
 
-  // 2D Semantic Space coordinate system (680 x 342) with clear left axis margin & top callout lane
+  // 2D Semantic Space coordinate system (680 x 350)
   const plotLeft = 66;
-  const plotRight = 652;
-  const plotTop = 36;
-  const plotBottom = 296;
+  const plotRight = 656;
+  const plotTop = 38;
+  const plotBottom = 302;
   const plotW = plotRight - plotLeft;
   const plotH = plotBottom - plotTop;
 
@@ -548,6 +603,21 @@ export function ChapterShortcutMirage({
     const clamped = Math.max(0, Math.min(1, score));
     return round2(plotBottom - clamped * plotH);
   };
+
+  // Direct pointer-to-threshold conversion for dragging the τ razor line directly on canvas
+  const updateThresholdFromClientY = useCallback(
+    (clientY: number) => {
+      const svg = scatterSvgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const svgY = ((clientY - rect.top) / rect.height) * 350;
+      const normalized = (plotBottom - svgY) / plotH;
+      const clamped = Math.max(0.05, Math.min(0.95, Math.round(normalized * 100) / 100));
+      setThreshold(clamped);
+    },
+    [plotBottom, plotH]
+  );
 
   const thresholdY = yForScore(threshold);
   const identicalY = yForScore(activeSim.identicalStressTest.predictedScore);
@@ -577,7 +647,6 @@ export function ChapterShortcutMirage({
     };
   }, [activeSim.rocCurve, activeSim.operatingPoint]);
 
-  // Real clinical specimen opener pairs
   const num03 = pairLookup.get("num_03");
   const par05 = pairLookup.get("par_05");
 
@@ -588,94 +657,105 @@ export function ChapterShortcutMirage({
       ? "var(--amber)"
       : "var(--telemetry)";
 
+  const totalConfusion = Math.max(
+    1,
+    activeSim.confusion.tp +
+      activeSim.confusion.fp +
+      activeSim.confusion.fn +
+      activeSim.confusion.tn
+  );
+
   return (
     <section
+      ref={sectionRef}
       id="chapter-01"
-      className="scroll-mt-24 border-t border-[var(--line)] py-20 sm:py-28"
+      className="relative scroll-mt-20 overflow-hidden border-t border-[var(--line)]"
     >
-      <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-        {/* Chapter Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
+      {/* PART 1: Monumental Header + Open-Air Clinical Distance Caliper */}
+      <div className="relative mx-auto max-w-[1380px] px-5 pb-16 pt-20 sm:px-8 sm:pb-20 sm:pt-28">
+        {/* Giant Parallax Architectural Numeral */}
+        <div
+          aria-hidden="true"
+          className="ch1-watermark chapter-watermark pointer-events-none absolute -right-4 top-8 text-[9rem] opacity-35 sm:right-6 sm:text-[13rem] lg:text-[17rem]"
         >
-          <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-              <span className="text-[var(--signal)]">01 / EMBEDDING GEOMETRY</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+          01
+        </div>
+
+        <div className="ch1-header relative z-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+          <div className="ch1-reveal lg:col-span-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span className="font-semibold text-[var(--signal)]">
+                01 / EMBEDDING GEOMETRY
+              </span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>SONAR-200 FROZEN 1024-D</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>75 EXACT PAIRS</span>
             </div>
-            <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
+            <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
               When 0.947 AUC is a{" "}
-              <span className="font-editorial font-normal italic text-[var(--signal)]">
-                mirage.
-              </span>
+              <em className="italic text-[var(--signal)]">mirage.</em>
             </h2>
           </div>
-          <p className="text-sm leading-relaxed text-[var(--ink-2)] lg:col-span-4 lg:pb-1">
+          <p className="ch1-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
             Minimal contradictions change one decisive token — a negation, dosage,
             or role — while keeping 90% of the sentence identical. In frozen
             sentence embeddings, contradictions cluster{" "}
             <strong className="font-semibold text-[var(--ink)]">closer</strong>{" "}
             than true paraphrases (Cohen&apos;s <em>d</em> = −2.31).
           </p>
-        </motion.div>
+        </div>
 
-        {/* Typographic Clinical Specimen Opener (num_03 vs par_05) */}
+        {/* DE-TABULARIZED OPEN-AIR CLINICAL SPECIMEN CALIPER (num_03 vs par_05) */}
         {num03 && par05 && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.5, delay: 0.06 }}
-            className="mt-12 grid grid-cols-1 divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] md:grid-cols-2 md:divide-x md:divide-y-0"
-          >
+          <div className="ch1-specimen-stage relative z-10 mt-14 grid grid-cols-1 gap-10 border-t border-[var(--line)] pt-10 md:grid-cols-2 md:gap-14">
             {/* Contradiction specimen */}
             <button
               type="button"
               onClick={() => setSelectedPairId("num_03")}
-              className="group p-6 text-left transition hover:bg-[var(--well)]/40 sm:p-7"
+              className="group text-left transition"
             >
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.14em] text-[var(--signal)]">
+              <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.16em] text-[var(--signal)]">
                   <span className="h-2 w-2 rounded-full bg-[var(--signal)]" />
-                  Contradiction · {num03.id} (3.3× Overdose)
+                  Contradiction · {num03.id} · 3.3× Overdose
                 </span>
                 <span className="tabular-nums text-[var(--ink-3)]">
                   dist = {(1 - num03.cosine_similarity).toFixed(3)}
                 </span>
               </div>
-              <p className="mt-4 text-[15px] leading-relaxed text-[var(--ink)]">
+              <p className="mt-5 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink)] sm:text-[1.7rem]">
                 &ldquo;The nurse administered{" "}
-                <span className="rounded bg-[var(--amber-soft)] px-1.5 py-0.5 font-mono text-sm font-semibold text-[var(--amber)]">
+                <span className="rounded bg-[var(--amber-soft)] px-1.5 py-0.5 font-mono text-base font-semibold text-[var(--amber)]">
                   15
                 </span>{" "}
                 milligrams of the sedative intravenously.&rdquo;
               </p>
-              <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--ink-2)]">
+              <p className="mt-2 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink-2)] sm:text-[1.7rem]">
                 &ldquo;The nurse administered{" "}
-                <span className="rounded bg-[var(--signal-soft)] px-1.5 py-0.5 font-mono text-sm font-semibold text-[var(--signal)]">
+                <span className="rounded bg-[var(--signal-soft)] px-1.5 py-0.5 font-mono text-base font-semibold text-[var(--signal)]">
                   50
                 </span>{" "}
                 milligrams of the sedative intravenously.&rdquo;
               </p>
-              <div className="mt-5 flex items-center gap-4">
-                <div className="font-mono text-2xl font-bold tabular-nums text-[var(--signal)]">
+
+              {/* Optical Caliper Track */}
+              <div className="mt-6 flex items-end gap-5">
+                <div className="font-editorial text-[2.75rem] leading-none tabular-nums text-[var(--signal)]">
                   {num03.cosine_similarity.toFixed(3)}
                 </div>
-                <div className="flex-1">
-                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+                <div className="flex-1 pb-1">
+                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     <span>SONAR Cosine Similarity</span>
-                    <span>Dangerously Close</span>
+                    <span className="text-[var(--signal)]">Dangerously Close</span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
+                  <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
                     <div
-                      className="h-full rounded-full bg-[var(--signal)]"
+                      className="ch1-caliper-fill h-full rounded-full bg-[var(--signal)]"
                       style={{ width: `${num03.cosine_similarity * 100}%` }}
                     />
                   </div>
@@ -687,52 +767,59 @@ export function ChapterShortcutMirage({
             <button
               type="button"
               onClick={() => setSelectedPairId("par_05")}
-              className="group p-6 text-left transition hover:bg-[var(--well)]/40 sm:p-7"
+              className="group border-t border-[var(--line)] pt-8 text-left transition md:border-l md:border-t-0 md:pl-14 md:pt-0"
             >
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.14em] text-[var(--verified)]">
+              <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.16em] text-[var(--verified)]">
                   <span className="h-2 w-2 rounded-full bg-[var(--verified)]" />
-                  True Paraphrase · {par05.id} (Identical Meaning)
+                  True Paraphrase · {par05.id} · Identical Meaning
                 </span>
                 <span className="tabular-nums text-[var(--ink-3)]">
                   dist = {(1 - par05.cosine_similarity).toFixed(3)}
                 </span>
               </div>
-              <p className="mt-4 text-[15px] leading-relaxed text-[var(--ink)]">
+              <p className="mt-5 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink)] sm:text-[1.7rem]">
                 &ldquo;{par05.sentence_a}&rdquo;
               </p>
-              <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--ink-2)]">
+              <p className="mt-2 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink-2)] sm:text-[1.7rem]">
                 &ldquo;{par05.sentence_b}&rdquo;
               </p>
-              <div className="mt-5 flex items-center gap-4">
-                <div className="font-mono text-2xl font-bold tabular-nums text-[var(--verified)]">
+
+              {/* Optical Caliper Track */}
+              <div className="mt-6 flex items-end gap-5">
+                <div className="font-editorial text-[2.75rem] leading-none tabular-nums text-[var(--verified)]">
                   {par05.cosine_similarity.toFixed(3)}
                 </div>
-                <div className="flex-1">
-                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+                <div className="flex-1 pb-1">
+                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     <span>SONAR Cosine Similarity</span>
-                    <span>3.8× Further Apart</span>
+                    <span className="text-[var(--verified)]">3.8× Further Apart</span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
+                  <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
                     <div
-                      className="h-full rounded-full bg-[var(--verified)]"
+                      className="ch1-caliper-fill h-full rounded-full bg-[var(--verified)]"
                       style={{ width: `${par05.cosine_similarity * 100}%` }}
                     />
                   </div>
                 </div>
               </div>
             </button>
-          </motion.div>
+          </div>
         )}
+      </div>
 
-        {/* HERO INTERACTIVE STAGE: 2D Semantic Space & Hyperplane Inversion Explorer */}
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          {/* Instrument Control Header */}
-          <div className="flex flex-col gap-5 border-b border-[var(--line)] p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+      {/* PART 2: FULL-BLEED OPEN-AIR 2D SEMANTIC DISTANCE OBSERVATORY */}
+      <div
+        className="border-y border-[var(--line)] py-14 sm:py-20"
+        style={{ backgroundColor: "var(--bg-band)" }}
+      >
+        <div className="mx-auto max-w-[1380px] px-5 sm:px-8">
+          {/* Instrument Stage Top Bar (Open, borderless header) */}
+          <div className="flex flex-col gap-6 pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
                 <span
-                  className="rounded px-2 py-0.5 font-semibold tracking-wide"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 font-semibold tracking-wide"
                   style={{
                     color: accentVar,
                     backgroundColor:
@@ -755,16 +842,20 @@ export function ChapterShortcutMirage({
                   <span className="text-[var(--amber)]">{simWarning}</span>
                 )}
               </div>
-              <h3 className="mt-2.5 text-xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
-                2D Semantic Distance Plane &amp; Hyperplane Inversion Explorer
+              <h3 className="mt-3 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
+                2D Semantic Distance Plane &amp; Hyperplane Inversion
               </h3>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ink-2)]">
+              <p className="mt-2 text-sm leading-relaxed text-[var(--ink-2)]">
                 {modeInfo.explanation}
               </p>
             </div>
 
-            {/* 3-Mode Precision Segmented Switch */}
-            <div className="inline-flex shrink-0 self-start rounded-xl border border-[var(--line)] bg-[var(--well)] p-1 lg:self-center">
+            {/* 3-Mode Sculptural Segmented Pill */}
+            <div
+              className="inline-flex shrink-0 flex-wrap self-start rounded-full border border-[var(--line-strong)] bg-[var(--bg)]/80 p-1 lg:self-end"
+              role="group"
+              aria-label="Probe diagnostic mode"
+            >
               {(["raw_cosine", "linear_shortcut", "ortho_k32"] as ProbeMode[]).map(
                 (m) => {
                   const active = mode === m;
@@ -773,7 +864,7 @@ export function ChapterShortcutMirage({
                       key={m}
                       type="button"
                       onClick={() => handleModeChange(m)}
-                      className={`relative rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`relative rounded-full px-4 py-2 font-architect text-[11px] font-bold uppercase tracking-[0.12em] transition ${
                         active
                           ? "text-[var(--bg)]"
                           : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -783,7 +874,7 @@ export function ChapterShortcutMirage({
                         <motion.span
                           layoutId="probe-mode-active"
                           transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                          className="absolute inset-0 rounded-lg bg-[var(--ink)]"
+                          className="absolute inset-0 rounded-full bg-[var(--ink)]"
                         />
                       )}
                       <span className="relative z-10">{MODE_META[m].short}</span>
@@ -794,11 +885,11 @@ export function ChapterShortcutMirage({
             </div>
           </div>
 
-          {/* Stage Grid: Left 8 cols = 2D Semantic Space | Right 4 cols = ROC + Confusion + Breakdown */}
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* LEFT 8 COLS: Interactive 2D Semantic Space */}
-            <div className="p-5 sm:p-7 lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Open-Air Asymmetric Stage: 8 cols Direct-Manipulation Canvas + 4 cols Floating Telemetry */}
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* LEFT 8 COLS: Direct-Manipulation 2D Semantic Plane */}
+            <div className="lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
                 <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[var(--ink-2)]">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full bg-[var(--signal)]" />
@@ -828,7 +919,7 @@ export function ChapterShortcutMirage({
                   <button
                     type="button"
                     onClick={() => setIncludeIdentical((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition"
+                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] font-medium transition"
                     style={
                       includeIdentical
                         ? {
@@ -837,7 +928,7 @@ export function ChapterShortcutMirage({
                             color: "var(--signal)",
                           }
                         : {
-                            borderColor: "var(--line)",
+                            borderColor: "var(--line-strong)",
                             backgroundColor: "transparent",
                             color: "var(--ink-2)",
                           }
@@ -853,7 +944,7 @@ export function ChapterShortcutMirage({
                     type="button"
                     onClick={handleSaveRun}
                     disabled={savingRun}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ink)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 font-mono text-[11px] font-semibold text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" />
                     {savingRun ? "Saving…" : "Save to PG 17"}
@@ -880,11 +971,11 @@ export function ChapterShortcutMirage({
                 </div>
               </div>
 
-              {/* 2D Interactive SVG Scatter Stage */}
-              <div className="optical-grid relative mt-4 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)]/70 p-2 sm:p-3">
-                {/* Floating hover readout */}
+              {/* Open Optical Scatter Stage (Direct-Manipulation Draggable τ Razor) */}
+              <div className="optical-grid relative overflow-hidden rounded-xl border-y border-[var(--line)] bg-[var(--bg)]/85 py-3">
+                {/* Floating hover specimen card */}
                 {hoveredPair && (
-                  <div className="pointer-events-none absolute right-4 top-4 z-20 max-w-xs rounded-xl border border-[var(--line-strong)] bg-[var(--surface)]/95 p-3 shadow-xl backdrop-blur-md">
+                  <div className="pointer-events-none absolute right-4 top-4 z-20 max-w-xs rounded-xl border border-[var(--line-strong)] bg-[var(--surface)]/95 p-3.5 shadow-2xl backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
                       <span className="font-bold text-[var(--ink)]">
                         {hoveredPair.id} · {hoveredPair.domain}
@@ -899,7 +990,7 @@ export function ChapterShortcutMirage({
                         {hoveredPair.is_contradiction ? "CONTRADICTION" : "PARAPHRASE"}
                       </span>
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[var(--ink-2)]">
+                    <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--ink-2)]">
                       {hoveredPair.sentence_a}
                     </p>
                     <div className="mt-2 flex items-center gap-3 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
@@ -912,23 +1003,35 @@ export function ChapterShortcutMirage({
                 )}
 
                 <svg
-                  viewBox="0 0 680 342"
-                  className="h-auto w-full select-none overflow-visible"
+                  ref={scatterSvgRef}
+                  viewBox="0 0 680 350"
+                  className={`h-auto w-full select-none overflow-visible ${
+                    draggingRazor ? "cursor-ns-resize" : ""
+                  }`}
                   role="img"
-                  aria-label="2D semantic distance vs probe score scatter plot of all 75 sentence pairs"
+                  aria-label="Interactive 2D semantic distance vs probe score scatter plot of all 75 sentence pairs. Drag the horizontal tau line vertically to adjust the decision threshold."
+                  onPointerMove={(e) => {
+                    if (draggingRazor) {
+                      updateThresholdFromClientY(e.clientY);
+                    }
+                  }}
+                  onPointerUp={() => setDraggingRazor(false)}
+                  onPointerCancel={() => setDraggingRazor(false)}
                 >
                   {/* Flagged contradiction zone above threshold Y */}
                   <motion.rect
                     x={plotLeft}
                     y={plotTop}
                     width={plotW}
+                    height={round2(Math.max(0, thresholdY - plotTop))}
+                    initial={false}
                     animate={{ height: round2(Math.max(0, thresholdY - plotTop)) }}
-                    transition={{ type: "spring", stiffness: 280, damping: 32 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 34 }}
                     fill="var(--signal-soft)"
-                    opacity={0.55}
+                    opacity={0.52}
                   />
 
-                  {/* Subtle horizontal & vertical grid lines */}
+                  {/* Hairline calibration grid */}
                   {[0, 0.25, 0.5, 0.75, 1.0].map((tick) => {
                     const y = yForScore(tick);
                     return (
@@ -939,7 +1042,7 @@ export function ChapterShortcutMirage({
                           x2={plotRight}
                           y2={y}
                           stroke="var(--line)"
-                          strokeDasharray={tick === 0 ? undefined : "2 4"}
+                          strokeDasharray={tick === 0 ? undefined : "2 5"}
                         />
                         <text
                           x={plotLeft - 14}
@@ -964,7 +1067,7 @@ export function ChapterShortcutMirage({
                           x2={x}
                           y2={plotBottom}
                           stroke="var(--line)"
-                          strokeDasharray={dist === 0 ? undefined : "2 4"}
+                          strokeDasharray={dist === 0 ? undefined : "2 5"}
                         />
                         <text
                           x={x}
@@ -982,12 +1085,12 @@ export function ChapterShortcutMirage({
                   {/* Axis Titles */}
                   <text
                     x={(plotLeft + plotRight) / 2}
-                    y={332}
+                    y={338}
                     textAnchor="middle"
                     fill="var(--ink-3)"
                     className="font-mono text-[10px] tracking-[0.12em]"
                   >
-                    SURFACE COSINE DISTANCE (1 − cos)  ← IDENTICAL (0.00) · LEXICAL REWRITE (0.50) →
+                    SURFACE COSINE DISTANCE (1 − cos) ← IDENTICAL (0.00) · LEXICAL REWRITE (0.50) →
                   </text>
                   <text
                     x={14}
@@ -1000,7 +1103,7 @@ export function ChapterShortcutMirage({
                     Probe Contradiction Score
                   </text>
 
-                  {/* Mode-specific hyperplane / slope intuition line */}
+                  {/* Mode-specific hyperplane curve */}
                   {mode === "raw_cosine" && (
                     <motion.line
                       initial={false}
@@ -1011,9 +1114,9 @@ export function ChapterShortcutMirage({
                         y2: plotTop,
                       }}
                       stroke="var(--signal)"
-                      strokeWidth={1.5}
+                      strokeWidth={1.6}
                       strokeDasharray="6 5"
-                      opacity={0.5}
+                      opacity={0.55}
                     />
                   )}
                   {mode === "linear_shortcut" && (
@@ -1024,9 +1127,9 @@ export function ChapterShortcutMirage({
                       }}
                       fill="none"
                       stroke="var(--amber)"
-                      strokeWidth={1.8}
+                      strokeWidth={1.9}
                       strokeDasharray="6 5"
-                      opacity={0.7}
+                      opacity={0.75}
                     />
                   )}
                   {mode === "ortho_k32" && (
@@ -1039,19 +1142,19 @@ export function ChapterShortcutMirage({
                         y2: plotTop + 82,
                       }}
                       stroke="var(--telemetry)"
-                      strokeWidth={1.5}
+                      strokeWidth={1.6}
                       strokeDasharray="6 5"
-                      opacity={0.55}
+                      opacity={0.6}
                     />
                   )}
 
-                  {/* Zone labels — positioned cleanly clear of data clusters */}
+                  {/* Zone labels */}
                   <text
                     x={plotRight - 8}
                     y={plotTop + 16}
                     textAnchor="end"
                     fill="var(--signal)"
-                    opacity={0.9}
+                    opacity={0.92}
                     className="font-mono text-[9.5px] font-semibold tracking-[0.1em]"
                   >
                     PREDICTED CONTRADICTION (SCORE ≥ τ)
@@ -1067,7 +1170,7 @@ export function ChapterShortcutMirage({
                     PREDICTED SAFE / PARAPHRASE
                   </text>
 
-                  {/* 75 Real Pairs plotted with spring physics */}
+                  {/* 75 Real Pairs */}
                   {activeSim.scoredPairs.map((pt) => {
                     const cx = xForCosine(pt.cosine_similarity);
                     const cy = yForScore(pt.score);
@@ -1100,7 +1203,7 @@ export function ChapterShortcutMirage({
                             initial={false}
                             animate={{ cx, cy }}
                             transition={{ type: "spring", stiffness: 240, damping: 26 }}
-                            r={12}
+                            r={12.5}
                             fill="none"
                             stroke="var(--ink)"
                             strokeWidth={1.4}
@@ -1112,7 +1215,7 @@ export function ChapterShortcutMirage({
                           animate={{
                             cx,
                             cy,
-                            r: isSelected ? 6.2 : isHovered ? 5.8 : 4.4,
+                            r: isSelected ? 6.4 : isHovered ? 6 : 4.5,
                           }}
                           transition={{ type: "spring", stiffness: 240, damping: 26 }}
                           fill={
@@ -1120,7 +1223,7 @@ export function ChapterShortcutMirage({
                               ? "var(--signal)"
                               : "var(--verified)"
                           }
-                          fillOpacity={isCorrect || isSelected ? 0.92 : 0.38}
+                          fillOpacity={isCorrect || isSelected ? 0.92 : 0.36}
                           stroke={
                             isSelected
                               ? "var(--ink)"
@@ -1128,7 +1231,7 @@ export function ChapterShortcutMirage({
                               ? "var(--signal)"
                               : "var(--verified)"
                           }
-                          strokeWidth={isSelected ? 1.8 : 1.1}
+                          strokeWidth={isSelected ? 1.9 : 1.1}
                         />
                       </g>
                     );
@@ -1137,14 +1240,13 @@ export function ChapterShortcutMirage({
                   {/* Injected Identical-Sentence Stress-Test Diamond at x = 0.000 */}
                   {includeIdentical && (
                     <g>
-                      {/* Clean top-lane callout banner so top-left contradiction dots remain 100% unobstructed */}
                       <g transform={`translate(${plotLeft}, 4)`}>
                         <rect
                           x={0}
                           y={0}
-                          width={184}
-                          height={20}
-                          rx={5}
+                          width={186}
+                          height={21}
+                          rx={10.5}
                           fill="var(--surface)"
                           stroke={
                             activeSim.identicalStressTest.flaggedAsContradiction
@@ -1153,8 +1255,8 @@ export function ChapterShortcutMirage({
                           }
                         />
                         <text
-                          x={9}
-                          y={13.5}
+                          x={11}
+                          y={14}
                           fill={
                             activeSim.identicalStressTest.flaggedAsContradiction
                               ? "var(--signal)"
@@ -1168,11 +1270,10 @@ export function ChapterShortcutMirage({
                         </text>
                       </g>
 
-                      {/* Dashed leader stem from top banner to live diamond at x=0 */}
                       <motion.line
                         x1={plotLeft}
                         x2={plotLeft}
-                        y1={24}
+                        y1={25}
                         initial={false}
                         animate={{ y2: identicalY }}
                         transition={{ type: "spring", stiffness: 210, damping: 22 }}
@@ -1181,9 +1282,9 @@ export function ChapterShortcutMirage({
                             ? "var(--signal)"
                             : "var(--verified)"
                         }
-                        strokeWidth={1.2}
+                        strokeWidth={1.25}
                         strokeDasharray="2 3"
-                        opacity={0.7}
+                        opacity={0.75}
                       />
 
                       <motion.g
@@ -1194,7 +1295,7 @@ export function ChapterShortcutMirage({
                         <circle
                           cx={0}
                           cy={0}
-                          r={12}
+                          r={12.5}
                           fill={
                             activeSim.identicalStressTest.flaggedAsContradiction
                               ? "var(--signal-soft)"
@@ -1219,48 +1320,85 @@ export function ChapterShortcutMirage({
                     </g>
                   )}
 
-                  {/* Horizontal Decision Boundary Razor Line (τ) */}
+                  {/* DIRECT-MANIPULATION DRAGGABLE DECISION RAZOR (τ) */}
                   <motion.g
                     initial={false}
                     animate={{ y: thresholdY }}
-                    transition={{ type: "spring", stiffness: 320, damping: 32 }}
+                    transition={
+                      draggingRazor
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 320, damping: 32 }
+                    }
+                    role="slider"
+                    tabIndex={0}
+                    aria-label="Draggable decision threshold razor tau"
+                    aria-valuemin={0.05}
+                    aria-valuemax={0.95}
+                    aria-valuenow={threshold}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                      setDraggingRazor(true);
+                      updateThresholdFromClientY(e.clientY);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+                        e.preventDefault();
+                        setThreshold((t) => Math.min(0.95, Number((t + 0.02).toFixed(2))));
+                      } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+                        e.preventDefault();
+                        setThreshold((t) => Math.max(0.05, Number((t - 0.02).toFixed(2))));
+                      }
+                    }}
+                    className="cursor-ns-resize outline-none"
                   >
+                    {/* Generous invisible hit area for effortless grabbing */}
+                    <rect
+                      x={plotLeft}
+                      y={-14}
+                      width={plotW}
+                      height={28}
+                      fill="transparent"
+                    />
                     <line
                       x1={plotLeft}
                       y1={0}
                       x2={plotRight}
                       y2={0}
                       stroke="var(--ink)"
-                      strokeWidth={1.8}
+                      strokeWidth={draggingRazor ? 2.4 : 1.75}
                     />
                     <rect
                       x={plotLeft + 4}
-                      y={-10}
-                      width={62}
-                      height={20}
-                      rx={5}
+                      y={-11}
+                      width={96}
+                      height={22}
+                      rx={11}
                       fill="var(--ink)"
                     />
                     <text
-                      x={plotLeft + 35}
+                      x={plotLeft + 52}
                       y={3.5}
                       textAnchor="middle"
                       fill="var(--bg)"
                       className="font-mono text-[10px] font-bold"
                     >
-                      τ = {threshold.toFixed(2)}
+                      ↕ τ = {threshold.toFixed(2)}
                     </text>
                   </motion.g>
                 </svg>
               </div>
 
-              {/* Precision Decision Threshold Scrubber */}
-              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[var(--line)] bg-[var(--well)]/60 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-5">
+              {/* Precision Threshold Scrubbing Bar (synchronized with direct razor drag) */}
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                 <div className="shrink-0">
-                  <div className="font-mono text-[10px] tracking-[0.14em] text-[var(--ink-3)]">
-                    DECISION THRESHOLD (<span className="normal-case">τ</span>)
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
+                    <GripHorizontal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
+                    <span>
+                      DRAG RAZOR ON PLOT OR SCRUB (<span className="normal-case">τ</span>)
+                    </span>
                   </div>
-                  <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--ink)]">
+                  <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
                     Predict Contradiction if Score ≥ {threshold.toFixed(2)}
                   </div>
                 </div>
@@ -1275,7 +1413,7 @@ export function ChapterShortcutMirage({
                     onChange={(e) => setThreshold(parseFloat(e.target.value))}
                     className="precision-slider w-full"
                   />
-                  <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
+                  <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
                     <span>0.05 (permissive)</span>
                     <span>0.50</span>
                     <span>0.95 (strict)</span>
@@ -1283,23 +1421,16 @@ export function ChapterShortcutMirage({
                 </div>
               </div>
 
-              {/* Identical-Sentence Stress Verdict Banner */}
+              {/* Identical-Sentence Stress Verdict Callout (Left accent hairline, not a heavy box) */}
               {includeIdentical && (
                 <div
-                  className="mt-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-xs leading-relaxed"
-                  style={
-                    activeSim.identicalStressTest.flaggedAsContradiction
-                      ? {
-                          borderColor: "var(--signal-line)",
-                          backgroundColor: "var(--signal-soft)",
-                          color: "var(--ink)",
-                        }
-                      : {
-                          borderColor: "var(--verified-line)",
-                          backgroundColor: "var(--verified-soft)",
-                          color: "var(--ink)",
-                        }
-                  }
+                  className="mt-6 flex items-start gap-3.5 border-l-2 py-1 pl-4 text-xs leading-relaxed"
+                  style={{
+                    borderColor: activeSim.identicalStressTest
+                      .flaggedAsContradiction
+                      ? "var(--signal)"
+                      : "var(--verified)",
+                  }}
                 >
                   {activeSim.identicalStressTest.flaggedAsContradiction ? (
                     <ShieldAlert
@@ -1314,14 +1445,16 @@ export function ChapterShortcutMirage({
                   )}
                   <div>
                     <div
-                      className="font-mono text-[11px] font-bold uppercase tracking-wider"
+                      className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em]"
                       style={{
-                        color: activeSim.identicalStressTest.flaggedAsContradiction
+                        color: activeSim.identicalStressTest
+                          .flaggedAsContradiction
                           ? "var(--signal)"
                           : "var(--verified)",
                       }}
                     >
-                      Identical-Sentence Stress Test (dist = 0.000 · &ldquo;15 mg sedative&rdquo; vs. exact copy)
+                      Identical-Sentence Stress Test (dist = 0.000 · &ldquo;15 mg
+                      sedative&rdquo; vs. exact copy)
                     </div>
                     <p className="mt-1 text-[var(--ink-2)]">
                       {activeSim.identicalStressTest.explanation}
@@ -1331,45 +1464,45 @@ export function ChapterShortcutMirage({
               )}
             </div>
 
-            {/* RIGHT 4 COLS: Live Telemetry, Custom ROC SVG, Confusion Matrix, Category AUC */}
-            <div className="flex flex-col justify-between divide-y divide-[var(--line)] lg:col-span-4">
-              {/* Headline Live Metrics */}
-              <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
-                <div className="p-5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+            {/* RIGHT 4 COLS: Open-Air Telemetry Rail (No boxed table cells!) */}
+            <div className="flex flex-col justify-between gap-8 lg:col-span-4 lg:border-l lg:border-[var(--line)] lg:pl-10">
+              {/* Giant Editorial Live AUC Readouts */}
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
                     Overall ROC-AUC
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1">
                     <NumberTicker
                       value={activeSim.auc}
                       decimals={3}
-                      className="font-mono text-3xl font-bold"
+                      className="font-editorial text-[3.1rem] leading-none text-[var(--ink)]"
                     />
                   </div>
                   <div
-                    className="mt-1 font-mono text-[10px] font-semibold uppercase"
+                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
                     style={{ color: accentVar }}
                   >
                     {mode === "linear_shortcut"
                       ? "Shortcut Mirage"
                       : mode === "raw_cosine"
                       ? "Inverted Geometry"
-                      : "True Semantic Ceiling"}
+                      : "True Ceiling"}
                   </div>
                 </div>
-                <div className="p-5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
                     Role-Swap AUC
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1">
                     <NumberTicker
                       value={activeSim.perCategoryAuc.entity_swap ?? 0.316}
                       decimals={3}
-                      className="font-mono text-3xl font-bold"
+                      className="font-editorial text-[3.1rem] leading-none text-[var(--ink)]"
                     />
                   </div>
                   <div
-                    className="mt-1 font-mono text-[10px] font-semibold uppercase"
+                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
                     style={{
                       color:
                         (activeSim.perCategoryAuc.entity_swap ?? 0) < 0.5
@@ -1378,15 +1511,15 @@ export function ChapterShortcutMirage({
                     }}
                   >
                     {(activeSim.perCategoryAuc.entity_swap ?? 0) < 0.5
-                      ? "Worse than coin flip"
+                      ? "Worse than chance"
                       : "Shortcut-inflated"}
                   </div>
                 </div>
               </div>
 
-              {/* Custom Vector ROC Curve */}
-              <div className="p-5">
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
+              {/* Open Vector ROC Curve */}
+              <div className="border-t border-[var(--line)] pt-6">
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
                   <span className="text-[var(--ink-3)]">Live ROC Curve</span>
                   <span className="tabular-nums text-[var(--ink-2)]">
                     FPR {(activeSim.operatingPoint.fpr * 100).toFixed(0)}% · TPR{" "}
@@ -1399,16 +1532,20 @@ export function ChapterShortcutMirage({
                   role="img"
                   aria-label="Live ROC curve and threshold operating point"
                 >
-                  <rect
-                    x={32}
-                    y={14}
-                    width={216}
-                    height={138}
-                    fill="var(--well)"
-                    opacity={0.45}
-                    rx={6}
+                  <line
+                    x1={32}
+                    y1={152}
+                    x2={248}
+                    y2={152}
+                    stroke="var(--line-strong)"
                   />
-                  {/* Diagonal chance line */}
+                  <line
+                    x1={32}
+                    y1={14}
+                    x2={32}
+                    y2={152}
+                    stroke="var(--line-strong)"
+                  />
                   <line
                     x1={32}
                     y1={152}
@@ -1417,28 +1554,21 @@ export function ChapterShortcutMirage({
                     stroke="var(--ink-3)"
                     strokeWidth={1}
                     strokeDasharray="4 4"
-                    opacity={0.6}
+                    opacity={0.55}
                   />
-                  {/* ROC filled area */}
-                  <path
-                    d={rocPath.area}
-                    fill={accentVar}
-                    opacity={0.14}
-                  />
-                  {/* ROC curve */}
+                  <path d={rocPath.area} fill={accentVar} opacity={0.14} />
                   <path
                     d={rocPath.line}
                     fill="none"
                     stroke={accentVar}
                     strokeWidth={2.2}
                   />
-                  {/* Operating point */}
                   {rocPath.opX !== undefined && rocPath.opY !== undefined && (
                     <g>
                       <circle
                         cx={rocPath.opX}
                         cy={rocPath.opY}
-                        r={9}
+                        r={10}
                         fill="var(--signal-soft)"
                       />
                       <circle
@@ -1446,7 +1576,7 @@ export function ChapterShortcutMirage({
                         cy={rocPath.opY}
                         r={4.5}
                         fill="var(--signal)"
-                        stroke="var(--surface)"
+                        stroke="var(--bg-band)"
                         strokeWidth={2}
                       />
                     </g>
@@ -1473,59 +1603,75 @@ export function ChapterShortcutMirage({
                 </svg>
               </div>
 
-              {/* Confusion Matrix + Live F1 */}
-              <div className="p-5">
+              {/* Proportional Confusion Spectrum Ribbon (Replaces 4 boxy cells!) */}
+              <div className="border-t border-[var(--line)] pt-6">
                 <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.14em]">
                   <span className="text-[var(--ink-3)]">
-                    CONFUSION @ <span className="normal-case">τ</span> = {threshold.toFixed(2)}
+                    CONFUSION SPECTRUM @ <span className="normal-case">τ</span> ={" "}
+                    {threshold.toFixed(2)}
                   </span>
                   <span className="font-semibold text-[var(--verified)]">
                     F1 {(activeSim.confusion.f1 * 100).toFixed(1)}%
                   </span>
                 </div>
-                <div className="mt-2.5 grid grid-cols-4 gap-2 text-center font-mono">
+
+                {/* Stacked Proportional Ribbon */}
+                <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--well)]">
                   {[
                     {
-                      label: "TP",
+                      k: "tp",
                       val: activeSim.confusion.tp,
                       color: "var(--verified)",
                     },
                     {
-                      label: "FP",
+                      k: "fp",
                       val: activeSim.confusion.fp,
                       color: "var(--signal)",
                     },
                     {
-                      label: "FN",
+                      k: "fn",
                       val: activeSim.confusion.fn,
                       color: "var(--amber)",
                     },
                     {
-                      label: "TN",
+                      k: "tn",
                       val: activeSim.confusion.tn,
                       color: "var(--telemetry)",
                     },
-                  ].map((cell) => (
-                    <div
-                      key={cell.label}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--well)]/50 py-2"
-                    >
-                      <div
+                  ].map((seg) => (
+                    <motion.div
+                      key={seg.k}
+                      initial={false}
+                      animate={{ width: `${(seg.val / totalConfusion) * 100}%` }}
+                      transition={{ type: "spring", stiffness: 220, damping: 26 }}
+                      style={{ backgroundColor: seg.color }}
+                      className="h-full"
+                    />
+                  ))}
+                </div>
+
+                <div className="mt-3 flex items-center justify-between font-mono text-xs tabular-nums">
+                  {[
+                    { label: "TP", val: activeSim.confusion.tp, color: "var(--verified)" },
+                    { label: "FP", val: activeSim.confusion.fp, color: "var(--signal)" },
+                    { label: "FN", val: activeSim.confusion.fn, color: "var(--amber)" },
+                    { label: "TN", val: activeSim.confusion.tn, color: "var(--telemetry)" },
+                  ].map((c) => (
+                    <div key={c.label} className="flex items-baseline gap-1.5">
+                      <span
                         className="text-[10px] font-semibold"
-                        style={{ color: cell.color }}
+                        style={{ color: c.color }}
                       >
-                        {cell.label}
-                      </div>
-                      <div className="mt-0.5 text-base font-bold tabular-nums text-[var(--ink)]">
-                        {cell.val}
-                      </div>
+                        {c.label}
+                      </span>
+                      <span className="font-bold text-[var(--ink)]">{c.val}</span>
                     </div>
                   ))}
                 </div>
 
-                {/* Per-Category AUC Breakdown */}
-                <div className="mt-4 space-y-2">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                {/* Per-Category AUC Hairline Tracks */}
+                <div className="mt-6 space-y-2.5">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
                     Per-Category AUC vs. Paraphrases
                   </div>
                   {(
@@ -1544,11 +1690,11 @@ export function ChapterShortcutMirage({
                         ? "var(--amber)"
                         : "var(--telemetry)";
                     return (
-                      <div key={cat} className="flex items-center gap-2.5 text-xs">
+                      <div key={cat} className="flex items-center gap-3 text-xs">
                         <span className="w-28 shrink-0 text-[var(--ink-2)]">
                           {CATEGORY_LABELS[cat]}
                         </span>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--well-deep)]">
+                        <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-[var(--well-deep)]">
                           <motion.div
                             initial={false}
                             animate={{ width: `${Math.max(2, val * 100)}%` }}
@@ -1568,432 +1714,417 @@ export function ChapterShortcutMirage({
             </div>
           </div>
         </div>
+      </div>
 
-        {/* WOVEN EVIDENCE LEDGER: Live PostgreSQL 75-Pair Explorer + Specimen Inspector & CRUD Annotations */}
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* LEFT 6 COLS: Indexed SQL Filterable Pair List */}
-            <div className="p-5 sm:p-7 lg:col-span-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--telemetry)]">
-                    LIVE SQL QUERY · GET /api/pairs
-                  </div>
-                  <div className="mt-1 flex items-baseline gap-2.5">
-                    <h3 className="text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                      Diagnostic Pair Ledger
-                    </h3>
-                    <span className="font-mono text-xs tabular-nums text-[var(--ink-3)]">
-                      {pairs.length} / {initialPairs.length} rows
-                    </span>
-                  </div>
+      {/* PART 3: DE-TABULARIZED FORENSIC SPECIMEN STREAM & FLOATING POSTGRES DOSSIER */}
+      <div className="mx-auto max-w-[1380px] px-5 py-16 sm:px-8 sm:py-24">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+          {/* LEFT 5 COLS: Clean Hairline SQL Pair Stream */}
+          <div className="lg:col-span-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--telemetry)]">
+                  LIVE SQL QUERY · GET /api/pairs
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !clinicalOnly;
-                    setClinicalOnly(next);
-                    queryFilteredPairs(categoryFilter, next, searchQuery);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold transition"
-                  style={
-                    clinicalOnly
-                      ? {
-                          borderColor: "var(--signal-line)",
-                          backgroundColor: "var(--signal-soft)",
-                          color: "var(--signal)",
-                        }
-                      : {
-                          borderColor: "var(--line)",
-                          backgroundColor: "transparent",
-                          color: "var(--ink-2)",
-                        }
-                  }
-                >
-                  <Stethoscope className="h-3.5 w-3.5" />
-                  Clinical / Medicine (5)
-                </button>
+                <div className="mt-1.5 flex items-baseline gap-3">
+                  <h3 className="font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
+                    Specimen Stream
+                  </h3>
+                  <span className="font-mono text-xs tabular-nums text-[var(--ink-3)]">
+                    {pairs.length} / {initialPairs.length}
+                  </span>
+                </div>
               </div>
-
-              {/* Category Filter Row */}
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {(
-                  [
-                    "all",
-                    "negation",
-                    "numeric",
-                    "entity_swap",
-                    "temporal_causal",
-                    "paraphrase",
-                  ] as const
-                ).map((cat) => {
-                  const active = categoryFilter === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setCategoryFilter(cat);
-                        queryFilteredPairs(cat, clinicalOnly, searchQuery);
-                      }}
-                      className={`rounded-lg px-2.5 py-1 font-mono text-[10.5px] transition ${
-                        active
-                          ? "bg-[var(--ink)] font-semibold text-[var(--bg)]"
-                          : "bg-[var(--well)] text-[var(--ink-2)] hover:text-[var(--ink)]"
-                      }`}
-                    >
-                      {cat === "all"
-                        ? clinicalOnly
-                          ? "All Clinical"
-                          : "All (75)"
-                        : CATEGORY_FILTER_LABELS[cat]}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* SQL Search Input */}
-              <div className="relative mt-3">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setSearchQuery(next);
-                    if (searchDebounceRef.current)
-                      clearTimeout(searchDebounceRef.current);
-                    searchDebounceRef.current = setTimeout(() => {
-                      queryFilteredPairs(categoryFilter, clinicalOnly, next);
-                    }, 180);
-                  }}
-                  placeholder="SQL ilike search (e.g. sedative, surgeon, Kelvin, num_03)…"
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--well)]/60 py-2.5 pl-9 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-                />
-              </div>
-
-              {/* Scrollable Specimen Rows */}
-              <div className="slim-scroll mt-4 max-h-[380px] divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]">
-                {pairs.map((p) => {
-                  const isSelected = p.id === selectedPair?.id;
-                  const liveScore = scoreMap.get(p.id) ?? 0;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setSelectedPairId(p.id)}
-                      className={`flex w-full items-start justify-between gap-3 px-3.5 py-3 text-left transition ${
-                        isSelected
-                          ? "bg-[var(--well)]"
-                          : "hover:bg-[var(--well)]/45"
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                          <span className="font-bold text-[var(--ink)]">
-                            {p.id}
-                          </span>
-                          <span
-                            className="rounded px-1.5 py-0.5 font-semibold"
-                            style={
-                              p.is_contradiction
-                                ? {
-                                    backgroundColor: "var(--signal-soft)",
-                                    color: "var(--signal)",
-                                  }
-                                : {
-                                    backgroundColor: "var(--verified-soft)",
-                                    color: "var(--verified)",
-                                  }
-                            }
-                          >
-                            {p.category}
-                          </span>
-                          <span className="text-[var(--ink-3)]">{p.domain}</span>
-                          {(() => {
-                            const noteCount = annotationCountMap.get(p.id) ?? 0;
-                            if (noteCount <= 0) return null;
-                            return (
-                              <span className="rounded bg-[var(--amber-soft)] px-1.5 py-0.5 text-[var(--amber)]">
-                                {noteCount} {noteCount === 1 ? "note" : "notes"}
-                              </span>
-                            );
-                          })()}
-                        </div>
-                        <p className="mt-1 truncate text-xs text-[var(--ink-2)]">
-                          {p.sentence_a}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right font-mono">
-                        <div className="text-xs font-semibold tabular-nums text-[var(--ink)]">
-                          cos {p.cosine_similarity.toFixed(3)}
-                        </div>
-                        <div className="text-[10px] tabular-nums text-[var(--ink-3)]">
-                          score {liveScore.toFixed(2)}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-                {pairs.length === 0 && (
-                  <div className="p-8 text-center text-xs text-[var(--ink-3)]">
-                    <Filter className="mx-auto mb-2 h-4 w-4 opacity-60" />
-                    No rows matched that PostgreSQL filter.
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !clinicalOnly;
+                  setClinicalOnly(next);
+                  queryFilteredPairs(categoryFilter, next, searchQuery);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[10.5px] font-semibold transition"
+                style={
+                  clinicalOnly
+                    ? {
+                        borderColor: "var(--signal-line)",
+                        backgroundColor: "var(--signal-soft)",
+                        color: "var(--signal)",
+                      }
+                    : {
+                        borderColor: "var(--line-strong)",
+                        backgroundColor: "transparent",
+                        color: "var(--ink-2)",
+                      }
+                }
+              >
+                <Stethoscope className="h-3.5 w-3.5" />
+                Clinical (5)
+              </button>
             </div>
 
-            {/* RIGHT 6 COLS: Deep Specimen Inspector + Live PostgreSQL Reviewer Annotations */}
-            <div className="flex flex-col justify-between gap-6 p-5 sm:p-7 lg:col-span-6">
-              {selectedPair && (
-                <>
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="rounded-lg bg-[var(--ink)] px-2.5 py-1 font-mono text-xs font-bold text-[var(--bg)]">
-                          {selectedPair.id}
-                        </span>
-                        <span className="font-mono text-xs capitalize text-[var(--ink-2)]">
-                          {selectedPair.domain} ·{" "}
-                          {CATEGORY_LABELS[selectedPair.category]}
-                        </span>
-                      </div>
-                      <span
-                        className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider"
-                        style={
-                          selectedPair.is_contradiction
-                            ? {
-                                backgroundColor: "var(--signal-soft)",
-                                color: "var(--signal)",
-                              }
-                            : {
-                                backgroundColor: "var(--verified-soft)",
-                                color: "var(--verified)",
-                              }
-                        }
-                      >
-                        {selectedPair.is_contradiction
-                          ? "Ground Truth: Contradiction"
-                          : "Ground Truth: Paraphrase"}
-                      </span>
-                    </div>
+            {/* Category Filter Pills */}
+            <div className="mt-5 flex flex-wrap gap-1.5">
+              {(
+                [
+                  "all",
+                  "negation",
+                  "numeric",
+                  "entity_swap",
+                  "temporal_causal",
+                  "paraphrase",
+                ] as const
+              ).map((cat) => {
+                const active = categoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter(cat);
+                      queryFilteredPairs(cat, clinicalOnly, searchQuery);
+                    }}
+                    className={`rounded-full px-3 py-1 font-mono text-[10.5px] transition ${
+                      active
+                        ? "bg-[var(--ink)] font-semibold text-[var(--bg)]"
+                        : "bg-[var(--well)]/80 text-[var(--ink-2)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {cat === "all"
+                      ? clinicalOnly
+                        ? "All Clinical"
+                        : "All (75)"
+                      : CATEGORY_FILTER_LABELS[cat]}
+                  </button>
+                );
+              })}
+            </div>
 
-                    <TokenDiff
-                      a={selectedPair.sentence_a}
-                      b={selectedPair.sentence_b}
-                    />
+            {/* Minimal Bottom-Border SQL Search */}
+            <div className="relative mt-4">
+              <Search className="pointer-events-none absolute left-1 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSearchQuery(next);
+                  if (searchDebounceRef.current)
+                    clearTimeout(searchDebounceRef.current);
+                  searchDebounceRef.current = setTimeout(() => {
+                    queryFilteredPairs(categoryFilter, clinicalOnly, next);
+                  }, 180);
+                }}
+                placeholder="SQL ilike search (e.g. sedative, surgeon, Kelvin, num_03)…"
+                className="w-full border-b border-[var(--line-strong)] bg-transparent py-2.5 pl-7 pr-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--ink)] focus:outline-none"
+              />
+            </div>
 
-                    {/* 3-Metric Hairline Strip */}
-                    <div className="grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--well)]/40 font-mono">
-                      <div className="p-3">
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-                          SONAR Cosine
-                        </div>
-                        <div className="mt-1 text-base font-bold tabular-nums text-[var(--ink)]">
-                          {selectedPair.cosine_similarity.toFixed(4)}
-                        </div>
-                      </div>
-                      <div className="p-3">
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-                          Linear Mirage
-                        </div>
-                        <div className="mt-1 text-base font-bold tabular-nums text-[var(--amber)]">
-                          {(selectedPair.linear_shortcut_score * 100).toFixed(1)}%
-                        </div>
-                      </div>
-                      <div className="p-3">
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-                          Fair Dist (<span className="normal-case">k=32</span>)
-                        </div>
-                        <div className="mt-1 text-base font-bold tabular-nums text-[var(--telemetry)]">
-                          {selectedPair.ortho_k32_score.toFixed(4)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Live PostgreSQL Reviewer Annotations */}
-                  <div className="border-t border-[var(--line)] pt-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
-                        <MessageSquarePlus className="h-4 w-4 text-[var(--signal)]" />
-                        <span>Reviewer Rubric Notes (PostgreSQL CRUD)</span>
-                      </div>
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--verified)]">
-                        <Database className="h-3 w-3" />
-                        POST /api/annotations
-                      </span>
-                    </div>
-
-                    <div className="slim-scroll mt-3 max-h-32 space-y-2 overflow-y-auto">
-                      {selectedAnnotations.length === 0 ? (
-                        <p className="text-xs italic text-[var(--ink-3)]">
-                          No notes on {selectedPair.id} yet — add a failure tag
-                          below to write directly to Supabase PostgreSQL 17.
-                        </p>
-                      ) : (
-                        selectedAnnotations.map((a) => (
-                          <div
-                            key={a.id}
-                            className="flex items-start justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--well)]/50 p-2.5 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold"
-                                  style={TAG_META[a.tag].style}
-                                >
-                                  {TAG_META[a.tag].label}
-                                </span>
-                                <span className="text-[11px] font-medium text-[var(--ink)]">
-                                  {a.reviewer_name}
-                                </span>
-                                {a.is_seeded && (
-                                  <span className="font-mono text-[9px] uppercase text-[var(--ink-3)]">
-                                    [rls locked]
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-2)]">
-                                {a.note}
-                              </p>
-                            </div>
-                            {!a.is_seeded && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteAnnotation(a.id)}
-                                aria-label="Delete guest annotation"
-                                className="rounded p-1 text-[var(--ink-3)] transition hover:bg-[var(--signal-soft)] hover:text-[var(--signal)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <form onSubmit={handleCreateAnnotation} className="mt-3 space-y-2">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <select
-                          value={annTag}
-                          aria-label="Annotation failure tag"
-                          onChange={(e) =>
-                            setAnnTag(e.target.value as AnnotationTag)
-                          }
-                          className="rounded-xl border border-[var(--line)] bg-[var(--well)]/70 px-3 py-2 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
-                        >
-                          {(Object.keys(TAG_META) as AnnotationTag[]).map((t) => (
-                            <option key={t} value={t}>
-                              {TAG_META[t].label}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="text"
-                          value={annAuthor}
-                          onChange={(e) => setAnnAuthor(e.target.value)}
-                          placeholder="Reviewer name (optional)"
-                          maxLength={48}
-                          className="rounded-xl border border-[var(--line)] bg-[var(--well)]/70 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={annNote}
-                          onChange={(e) => setAnnNote(e.target.value)}
-                          placeholder={`Flag a failure mode on ${selectedPair.id} (min 3 chars)…`}
-                          maxLength={280}
-                          className="flex-1 rounded-xl border border-[var(--line)] bg-[var(--well)]/70 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          disabled={annSubmitting}
-                          className="rounded-xl bg-[var(--ink)] px-4 py-2 font-mono text-xs font-semibold text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
-                        >
-                          {annSubmitting ? "…" : "Persist"}
-                        </button>
-                      </div>
-                      {annStatus && (
-                        <div
-                          role="status"
-                          className="flex items-center gap-1.5 font-mono text-[11px]"
+            {/* Borderless Hairline Specimen Stream */}
+            <div className="slim-scroll mt-3 max-h-[420px] divide-y divide-[var(--line)] overflow-y-auto pr-1">
+              {pairs.map((p) => {
+                const isSelected = p.id === selectedPair?.id;
+                const liveScore = scoreMap.get(p.id) ?? 0;
+                const noteCount = annotationCountMap.get(p.id) ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPairId(p.id)}
+                    className={`flex w-full items-start justify-between gap-3 py-3.5 pl-3 pr-2 text-left transition ${
+                      isSelected
+                        ? "border-l-2 border-[var(--signal)] bg-[var(--well)]/65"
+                        : "border-l-2 border-transparent hover:bg-[var(--well)]/35"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                        <span className="font-bold text-[var(--ink)]">{p.id}</span>
+                        <span
+                          className="font-semibold"
                           style={{
-                            color:
-                              annStatus.kind === "error"
-                                ? "var(--signal)"
-                                : "var(--verified)",
+                            color: p.is_contradiction
+                              ? "var(--signal)"
+                              : "var(--verified)",
                           }}
                         >
-                          {annStatus.kind === "error" ? (
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <span>{annStatus.text}</span>
-                        </div>
-                      )}
-                    </form>
-                  </div>
-                </>
+                          {p.category}
+                        </span>
+                        <span className="text-[var(--ink-3)]">· {p.domain}</span>
+                        {noteCount > 0 && (
+                          <span className="rounded-full bg-[var(--amber-soft)] px-1.5 py-0.5 text-[9.5px] text-[var(--amber)]">
+                            {noteCount} {noteCount === 1 ? "note" : "notes"}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-xs text-[var(--ink-2)]">
+                        {p.sentence_a}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right font-mono">
+                      <div className="text-xs font-semibold tabular-nums text-[var(--ink)]">
+                        {p.cosine_similarity.toFixed(3)}
+                      </div>
+                      <div className="text-[10px] tabular-nums text-[var(--ink-3)]">
+                        p {liveScore.toFixed(2)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+              {pairs.length === 0 && (
+                <div className="py-10 text-center text-xs text-[var(--ink-3)]">
+                  <Filter className="mx-auto mb-2 h-4 w-4 opacity-60" />
+                  No rows matched that PostgreSQL filter.
+                </div>
               )}
             </div>
           </div>
 
-          {/* Compact Persisted Stress-Test Audit Strip */}
-          {savedRuns.length > 0 && (
-            <div className="border-t border-[var(--line)] bg-[var(--well)]/35 px-5 py-4 sm:px-7">
-              <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                <span>Persisted Runs · public.stress_test_runs</span>
-                <span>{savedRuns.length} logged</span>
-              </div>
-              <div className="mt-2.5 overflow-x-auto">
-                <table className="w-full text-left font-mono text-[11px]">
-                  <thead className="border-b border-[var(--line)] text-[10px] uppercase text-[var(--ink-3)]">
-                    <tr>
-                      <th className="py-1.5 pr-4">Mode</th>
-                      <th className="py-1.5 pr-4 normal-case">τ</th>
-                      <th className="py-1.5 pr-4">AUC</th>
-                      <th className="py-1.5 pr-4">TP / FP / TN / FN</th>
-                      <th className="py-1.5">Identical Pair</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {savedRuns.slice(0, 4).map((r) => (
-                      <tr key={r.id}>
-                        <td className="py-2 pr-4 font-semibold text-[var(--ink)]">
-                          {r.probe_mode}
-                        </td>
-                        <td className="py-2 pr-4 tabular-nums text-[var(--ink-2)]">
-                          {Number(r.threshold).toFixed(2)}
-                        </td>
-                        <td className="py-2 pr-4 tabular-nums text-[var(--ink)]">
-                          {Number(r.computed_auc).toFixed(3)}
-                        </td>
-                        <td className="py-2 pr-4 tabular-nums text-[var(--ink-3)]">
-                          {r.tp} / {r.fp} / {r.tn} / {r.fn}
-                        </td>
-                        <td className="py-2">
-                          {r.identical_pair_flagged ? (
-                            <span className="font-semibold text-[var(--signal)]">
-                              FALSE POS
-                            </span>
-                          ) : (
-                            <span className="font-semibold text-[var(--verified)]">
-                              SAFE
-                            </span>
+          {/* RIGHT 7 COLS: Open Forensic Specimen Dossier & Live PostgreSQL CRUD */}
+          <div className="lg:col-span-7 lg:border-l lg:border-[var(--line)] lg:pl-12">
+            {selectedPair && (
+              <div className="space-y-8">
+                {/* Dossier Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-baseline gap-3">
+                    <span className="font-editorial text-3xl leading-none text-[var(--ink)]">
+                      {selectedPair.id}
+                    </span>
+                    <span className="font-mono text-xs capitalize text-[var(--ink-2)]">
+                      {selectedPair.domain} ·{" "}
+                      {CATEGORY_LABELS[selectedPair.category]}
+                    </span>
+                  </div>
+                  <span
+                    className="rounded-full px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em]"
+                    style={
+                      selectedPair.is_contradiction
+                        ? {
+                            backgroundColor: "var(--signal-soft)",
+                            color: "var(--signal)",
+                          }
+                        : {
+                            backgroundColor: "var(--verified-soft)",
+                            color: "var(--verified)",
+                          }
+                    }
+                  >
+                    {selectedPair.is_contradiction
+                      ? "Ground Truth: Contradiction"
+                      : "Ground Truth: Paraphrase"}
+                  </span>
+                </div>
+
+                <TokenDiff
+                  a={selectedPair.sentence_a}
+                  b={selectedPair.sentence_b}
+                />
+
+                {/* Open 3-Metric Strip (No bordered table box) */}
+                <div className="grid grid-cols-3 gap-6 border-y border-[var(--line)] py-5">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                      SONAR Cosine
+                    </div>
+                    <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--ink)]">
+                      {selectedPair.cosine_similarity.toFixed(4)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                      Linear Mirage
+                    </div>
+                    <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--amber)]">
+                      {(selectedPair.linear_shortcut_score * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                      Fair Dist (<span className="normal-case">k=32</span>)
+                    </div>
+                    <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--telemetry)]">
+                      {selectedPair.ortho_k32_score.toFixed(4)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live PostgreSQL Reviewer Annotations CRUD */}
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
+                      <MessageSquarePlus className="h-4 w-4 text-[var(--signal)]" />
+                      <span>Reviewer Rubric Notes (PostgreSQL CRUD)</span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--verified)]">
+                      <Database className="h-3 w-3" />
+                      POST /api/annotations
+                    </span>
+                  </div>
+
+                  <div className="slim-scroll mt-4 max-h-36 space-y-2.5 overflow-y-auto">
+                    {selectedAnnotations.length === 0 ? (
+                      <p className="text-xs italic text-[var(--ink-3)]">
+                        No notes on {selectedPair.id} yet — add a failure tag
+                        below to write directly to Supabase PostgreSQL 17.
+                      </p>
+                    ) : (
+                      selectedAnnotations.map((a) => (
+                        <div
+                          key={a.id}
+                          className="flex items-start justify-between gap-3 border-l-2 border-[var(--line-strong)] py-1 pl-3.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className="rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-semibold"
+                                style={TAG_META[a.tag].style}
+                              >
+                                {TAG_META[a.tag].label}
+                              </span>
+                              <span className="text-[11px] font-medium text-[var(--ink)]">
+                                {a.reviewer_name}
+                              </span>
+                              {a.is_seeded && (
+                                <span className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                                  [rls locked]
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
+                              {a.note}
+                            </p>
+                          </div>
+                          {!a.is_seeded && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAnnotation(a.id)}
+                              aria-label="Delete guest annotation"
+                              className="rounded-full p-1.5 text-[var(--ink-3)] transition hover:bg-[var(--signal-soft)] hover:text-[var(--signal)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <form onSubmit={handleCreateAnnotation} className="mt-4 space-y-2.5">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <select
+                        value={annTag}
+                        aria-label="Annotation failure tag"
+                        onChange={(e) =>
+                          setAnnTag(e.target.value as AnnotationTag)
+                        }
+                        className="rounded-lg border border-[var(--line-strong)] bg-[var(--well)]/60 px-3 py-2 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+                      >
+                        {(Object.keys(TAG_META) as AnnotationTag[]).map((t) => (
+                          <option key={t} value={t}>
+                            {TAG_META[t].label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={annAuthor}
+                        onChange={(e) => setAnnAuthor(e.target.value)}
+                        placeholder="Reviewer name (optional)"
+                        maxLength={48}
+                        className="rounded-lg border border-[var(--line-strong)] bg-[var(--well)]/60 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--ink)] focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={annNote}
+                        onChange={(e) => setAnnNote(e.target.value)}
+                        placeholder={`Flag a failure mode on ${selectedPair.id} (min 3 chars)…`}
+                        maxLength={280}
+                        className="flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--well)]/60 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--ink)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={annSubmitting}
+                        className="rounded-full bg-[var(--ink)] px-5 py-2 font-architect text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
+                      >
+                        {annSubmitting ? "…" : "Persist"}
+                      </button>
+                    </div>
+                    {annStatus && (
+                      <div
+                        role="status"
+                        className="flex items-center gap-1.5 font-mono text-[11px]"
+                        style={{
+                          color:
+                            annStatus.kind === "error"
+                              ? "var(--signal)"
+                              : "var(--verified)",
+                        }}
+                      >
+                        {annStatus.kind === "error" ? (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>{annStatus.text}</span>
+                      </div>
+                    )}
+                  </form>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+
+        {/* PERSISTED STRESS-TEST AUDIT RIBBON (Replaces literal HTML <table>!) */}
+        {savedRuns.length > 0 && (
+          <div className="mt-14 border-t border-[var(--line)] pt-8">
+            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span>Persisted Telemetry Ribbon · public.stress_test_runs</span>
+              <span>{savedRuns.length} logged</span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {savedRuns.slice(0, 5).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)]/75 px-4 py-2 font-mono text-[11px]"
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: r.identical_pair_flagged
+                        ? "var(--signal)"
+                        : "var(--verified)",
+                    }}
+                  />
+                  <span className="font-semibold text-[var(--ink)]">
+                    {r.probe_mode}
+                  </span>
+                  <span className="tabular-nums text-[var(--ink-3)]">
+                    τ={Number(r.threshold).toFixed(2)}
+                  </span>
+                  <span className="tabular-nums text-[var(--ink)]">
+                    AUC {Number(r.computed_auc).toFixed(3)}
+                  </span>
+                  <span className="hidden tabular-nums text-[var(--ink-3)] sm:inline">
+                    {r.tp}/{r.fp}/{r.tn}/{r.fn}
+                  </span>
+                  <span
+                    className="text-[10px] font-bold"
+                    style={{
+                      color: r.identical_pair_flagged
+                        ? "var(--signal)"
+                        : "var(--verified)",
+                    }}
+                  >
+                    {r.identical_pair_flagged ? "FALSE POS" : "SAFE"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

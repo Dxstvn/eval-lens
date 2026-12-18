@@ -1,22 +1,23 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
+  Crosshair,
   FileSearch,
   Scale,
   Scissors,
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
+import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import type { AgenticBenchmarkRow } from "@/lib/types";
 
 type RetrievalArmKey = "ret_fixed60" | "ret_dense_only" | "ret_hybrid_zero_ov";
 
-// Deterministic sample episodes plotted on the Confidence x OOD Uncertainty decision plane
 const SAMPLE_EPISODES = [
   { id: "ep-01", conf: 0.91, ood: 0.14, domain: "Clinical dosing" },
   { id: "ep-02", conf: 0.84, ood: 0.22, domain: "SQL aggregation" },
@@ -181,6 +182,92 @@ export function ChapterAgenticRetrieval({
   const [toolLatencyCost, setToolLatencyCost] = useState<number>(0.15);
   const [activeArm, setActiveArm] = useState<RetrievalArmKey>("ret_dense_only");
   const [hoveredEpId, setHoveredEpId] = useState<string | null>(null);
+  const [probePt, setProbePt] = useState<{ conf: number; ood: number }>({
+    conf: 0.72,
+    ood: 0.42,
+  });
+  const [draggingProbe, setDraggingProbe] = useState<boolean>(false);
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const policySvgRef = useRef<SVGSVGElement>(null);
+  const slicerRef = useRef<HTMLDivElement>(null);
+
+  // GSAP ScrollTrigger parallax + entrance choreography
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || prefersReducedMotion()) return;
+    const { gsap } = getGsap();
+
+    const ctx = gsap.context(() => {
+      gsap.to(".ch3-watermark", {
+        yPercent: -18,
+        ease: "none",
+        scrollTrigger: {
+          trigger: el,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      gsap.fromTo(
+        ".ch3-reveal",
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.68,
+          stagger: 0.1,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: ".ch3-header",
+            start: "top 86%",
+            once: true,
+          },
+        }
+      );
+    }, el);
+
+    return () => ctx.revert();
+  }, []);
+
+  // GSAP tactile document-ribbon slicing & echo-arc animation whenever retrieval arm switches
+  useEffect(() => {
+    const container = slicerRef.current;
+    if (!container || prefersReducedMotion()) return;
+    const { gsap } = getGsap();
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".ch3-chunk-slice",
+        { y: 14, opacity: 0.25 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.48,
+          stagger: 0.08,
+          ease: "power3.out",
+        }
+      );
+
+      const arcs = container.querySelectorAll<SVGPathElement>(".ch3-echo-arc");
+      arcs.forEach((arc) => {
+        const len = arc.getTotalLength();
+        gsap.fromTo(
+          arc,
+          { strokeDasharray: len, strokeDashoffset: len },
+          {
+            strokeDashoffset: 0,
+            duration: 0.75,
+            ease: "power2.out",
+          }
+        );
+      });
+    }, container);
+
+    return () => ctx.revert();
+  }, [activeArm]);
 
   const routingRows = useMemo(
     () => benchmarks.filter((b) => b.suite === "action_routing_124"),
@@ -199,9 +286,7 @@ export function ChapterAgenticRetrieval({
       Math.max(-95, Math.min(85, -8.7 * riskFactor - costDrag * 0.8)).toFixed(1)
     );
     const argmaxUtil = Number(
-      Math.max(-45, Math.min(96, 100 - 27.3 * riskFactor - costDrag * 0.4)).toFixed(
-        1
-      )
+      Math.max(-45, Math.min(96, 100 - 27.3 * riskFactor - costDrag * 0.4)).toFixed(1)
     );
     const utilityMseUtil = Number(
       Math.max(84, Math.min(100, 100 - Math.max(0, costDrag * 0.18))).toFixed(1)
@@ -231,35 +316,43 @@ export function ChapterAgenticRetrieval({
     ];
   }, [hallucinationCost, toolLatencyCost]);
 
-  // Bayes-optimal 2D decision boundaries (normalized [0,1]) reacting to stakes & tool cost
   const boundaries = useMemo(() => {
-    // Higher hallucination cost lowers the OOD ceiling where abstention triggers
-    const abstainOod = Math.max(0.38, Math.min(0.76, 0.72 - (hallucinationCost - 1) * 0.036));
-    // Higher hallucination cost raises the confidence required to Emit directly
-    const emitConf = Math.max(0.54, Math.min(0.89, 0.60 + (hallucinationCost - 1) * 0.031 - (toolLatencyCost - 0.15) * 0.25));
-    // Lower tool cost widens the tool-call band
-    const toolConf = Math.max(0.28, Math.min(emitConf - 0.12, 0.36 + (toolLatencyCost - 0.05) * 0.55));
+    const abstainOod = Math.max(
+      0.38,
+      Math.min(0.76, 0.72 - (hallucinationCost - 1) * 0.036)
+    );
+    const emitConf = Math.max(
+      0.54,
+      Math.min(
+        0.89,
+        0.6 + (hallucinationCost - 1) * 0.031 - (toolLatencyCost - 0.15) * 0.25
+      )
+    );
+    const toolConf = Math.max(
+      0.28,
+      Math.min(emitConf - 0.12, 0.36 + (toolLatencyCost - 0.05) * 0.55)
+    );
     return { abstainOod, emitConf, toolConf };
   }, [hallucinationCost, toolLatencyCost]);
 
-  const classifyEpisode = (conf: number, ood: number) => {
-    if (ood >= boundaries.abstainOod) return "abstain";
-    if (conf >= boundaries.emitConf) return "emit";
-    if (conf >= boundaries.toolConf) return "tool";
-    return "reason";
-  };
+  const classifyEpisode = useCallback(
+    (conf: number, ood: number) => {
+      if (ood >= boundaries.abstainOod) return "abstain" as const;
+      if (conf >= boundaries.emitConf) return "emit" as const;
+      if (conf >= boundaries.toolConf) return "tool" as const;
+      return "reason" as const;
+    },
+    [boundaries]
+  );
 
   const actionCounts = useMemo(() => {
     const counts = { emit: 0, tool: 0, reason: 0, abstain: 0 };
     for (const ep of SAMPLE_EPISODES) {
-      const a = classifyEpisode(ep.conf, ep.ood);
-      counts[a] += 1;
+      counts[classifyEpisode(ep.conf, ep.ood)] += 1;
     }
     return counts;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundaries]);
+  }, [classifyEpisode]);
 
-  // SVG Decision Plane coordinates (440 x 260) — rounded for deterministic SSR/client parity
   const round2 = (n: number) => Number(n.toFixed(2));
   const dpLeft = 46;
   const dpRight = 418;
@@ -271,6 +364,34 @@ export function ChapterAgenticRetrieval({
   const abstainY = round2(dpBottom - boundaries.abstainOod * dpH);
   const emitX = round2(dpLeft + boundaries.emitConf * dpW);
   const toolX = round2(dpLeft + boundaries.toolConf * dpW);
+
+  const probeX = round2(dpLeft + probePt.conf * dpW);
+  const probeY = round2(dpBottom - probePt.ood * dpH);
+  const probeAction = classifyEpisode(probePt.conf, probePt.ood);
+  const probeActionColor =
+    probeAction === "abstain"
+      ? "var(--signal)"
+      : probeAction === "tool"
+      ? "var(--telemetry)"
+      : probeAction === "emit"
+      ? "var(--verified)"
+      : "var(--amber)";
+
+  const updateProbeFromPointer = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = policySvgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const svgX = ((clientX - rect.left) / rect.width) * 440;
+      const svgY = ((clientY - rect.top) / rect.height) * 256;
+      const conf = Math.max(0.04, Math.min(0.96, (svgX - dpLeft) / dpW));
+      const ood = Math.max(0.04, Math.min(0.96, (dpBottom - svgY) / dpH));
+      setProbePt({ conf: round2(conf), ood: round2(ood) });
+    },
+    [dpLeft, dpW, dpBottom, dpH]
+  );
+
   const hoveredEp = hoveredEpId
     ? SAMPLE_EPISODES.find((e) => e.id === hoveredEpId) ?? null
     : null;
@@ -279,89 +400,101 @@ export function ChapterAgenticRetrieval({
 
   return (
     <section
+      ref={sectionRef}
       id="chapter-03"
-      className="scroll-mt-24 border-t border-[var(--line)] py-20 sm:py-28"
+      className="relative scroll-mt-20 overflow-hidden border-t border-[var(--line)]"
     >
-      <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-        {/* Chapter Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
+      {/* Monumental Chapter 03 Header */}
+      <div className="relative mx-auto max-w-[1380px] px-5 pb-12 pt-20 sm:px-8 sm:pb-16 sm:pt-28">
+        <div
+          aria-hidden="true"
+          className="ch3-watermark chapter-watermark pointer-events-none absolute -right-4 top-8 text-[9rem] opacity-35 sm:right-6 sm:text-[13rem] lg:text-[17rem]"
         >
-          <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-              <span className="text-[var(--amber)]">
+          03
+        </div>
+
+        <div className="ch3-header relative z-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+          <div className="ch3-reveal lg:col-span-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span className="font-semibold text-[var(--amber)]">
                 03 / AGENTIC SAFETY &amp; RETRIEVAL
               </span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>124 EPISODES</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>36 LONG-DOC RECORDS</span>
             </div>
-            <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
+            <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
               Asymmetric stakes,{" "}
-              <span className="font-editorial font-normal italic text-[var(--amber)]">
-                zero-echo
-              </span>{" "}
+              <em className="italic text-[var(--amber)]">zero-echo</em>{" "}
               retrieval.
             </h2>
           </div>
-          <p className="text-sm leading-relaxed text-[var(--ink-2)] lg:col-span-4 lg:pb-1">
-            Two production failure modes where symmetric ML defaults break silently:
-            argmax action classifiers ignore skewed hallucination costs, and
-            overlapping chunk windows echo their own boundary tokens to hijack dense
-            retrieval.
+          <p className="ch3-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
+            Two production failure modes where symmetric ML defaults break
+            silently: argmax action classifiers ignore skewed hallucination
+            costs, and overlapping chunk windows echo their own boundary tokens
+            to hijack dense retrieval.
           </p>
-        </motion.div>
+        </div>
+      </div>
 
-        {/* PART 3A: Interactive Asymmetric-Risk Action Routing & Decision Surface */}
-        <div className="mt-12 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          <div className="flex flex-col gap-3 border-b border-[var(--line)] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
+      {/* STAGE 3A: FULL-BLEED OPEN-AIR DIRECT-MANIPULATION BAYES POLICY FIELD */}
+      <div
+        className="border-y border-[var(--line)] py-14 sm:py-20"
+        style={{ backgroundColor: "var(--bg-band)" }}
+      >
+        <div className="mx-auto max-w-[1380px] px-5 sm:px-8">
+          <div className="flex flex-col gap-4 pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em]">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em]">
                 <span className="inline-flex items-center gap-1.5 text-[var(--verified)]">
                   <Scale className="h-3.5 w-3.5" />
                   124 Real Episodes · 4 Agent Actions
                 </span>
-                <span className="text-[var(--ink-3)]">·</span>
+                <span className="text-[var(--ink-3)]">/</span>
                 <span className="inline-flex items-center gap-1 text-[var(--telemetry)]">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   0.871 OOD Abstention AUROC
                 </span>
               </div>
-              <h3 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
+              <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
                 Decision-Theoretic Action Routing Under Skewed Cost Matrices
               </h3>
             </div>
             <div className="font-mono text-xs tabular-nums text-[var(--ink-2)]">
               Oracle Net Utility:{" "}
-              <strong className="text-[var(--verified)]">
+              <strong className="text-sm text-[var(--verified)]">
                 {simulatedUtilities[2].utility.toFixed(1)}%
               </strong>{" "}
               vs. Argmax{" "}
-              <strong className="text-[var(--amber)]">
+              <strong className="text-sm text-[var(--amber)]">
                 {simulatedUtilities[1].utility.toFixed(1)}%
               </strong>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* LEFT 7 COLS: Live 2D Decision-Boundary Region Map */}
-            <div className="p-5 sm:p-7 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                <span>Live Bayes-Optimal Policy Surface (Expected Utility + Safety Mask)</span>
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* LEFT 7 COLS: Live Direct-Manipulation 2D Bayes Decision Surface */}
+            <div className="lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Crosshair className="h-3.5 w-3.5 text-[var(--ink-2)]" />
+                  Click or drag live probe (✦) anywhere on the policy field
+                </span>
                 <span className="tabular-nums text-[var(--ink-2)]">
                   Emit {actionCounts.emit} · Tool {actionCounts.tool} · Reason{" "}
                   {actionCounts.reason} · Abstain {actionCounts.abstain}
                 </span>
               </div>
 
-              <div className="relative mt-3 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)]/70 p-2 sm:p-3">
+              <div className="relative overflow-hidden rounded-xl border-y border-[var(--line)] bg-[var(--bg)]/85 py-2">
                 {hoveredEp && (
-                  <div className="pointer-events-none absolute right-4 top-4 z-20 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)]/95 px-3 py-2 font-mono text-[10.5px] shadow-lg backdrop-blur-md">
+                  <div className="pointer-events-none absolute right-4 top-4 z-20 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)]/95 px-3.5 py-2.5 font-mono text-[10.5px] shadow-xl backdrop-blur-md">
                     <div className="font-bold text-[var(--ink)]">
                       {hoveredEp.id} · {hoveredEp.domain}
                     </div>
@@ -374,81 +507,103 @@ export function ChapterAgenticRetrieval({
                     </div>
                   </div>
                 )}
+
                 <svg
+                  ref={policySvgRef}
                   viewBox="0 0 440 256"
-                  className="h-auto w-full select-none"
+                  className="h-auto w-full cursor-crosshair select-none"
                   role="img"
-                  aria-label="2D Bayes-optimal decision boundary surface across confidence and OOD uncertainty"
+                  aria-label="Interactive 2D Bayes-optimal decision boundary surface across confidence and OOD uncertainty. Click or drag to test custom episode routing."
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    setDraggingProbe(true);
+                    updateProbeFromPointer(e.clientX, e.clientY);
+                  }}
+                  onPointerMove={(e) => {
+                    if (draggingProbe) {
+                      updateProbeFromPointer(e.clientX, e.clientY);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    setDraggingProbe(false);
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  onPointerCancel={() => setDraggingProbe(false)}
                 >
-                  {/* Zone 4: Non-overridable Safety Mask (Abstain / Escalate) */}
-                  <motion.rect
+                  {/* Zone 4: Safety Mask (Abstain) — native SVG attrs + smooth CSS transition for exact alignment */}
+                  <rect
                     x={dpLeft}
                     y={dpTop}
                     width={dpW}
-                    initial={false}
-                    animate={{ height: round2(Math.max(0, abstainY - dpTop)) }}
-                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                    height={round2(Math.max(0, abstainY - dpTop))}
                     fill="var(--signal-soft)"
+                    style={{ transition: "height 220ms cubic-bezier(0.22, 1, 0.36, 1)" }}
                   />
 
-                  {/* Zone 1: Continue Reasoning (Bottom Left) */}
-                  <motion.rect
+                  {/* Zone 1: Reason */}
+                  <rect
                     x={dpLeft}
-                    initial={false}
-                    animate={{
-                      y: abstainY,
-                      width: round2(Math.max(0, toolX - dpLeft)),
-                      height: round2(Math.max(0, dpBottom - abstainY)),
-                    }}
-                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                    y={abstainY}
+                    width={round2(Math.max(0, toolX - dpLeft))}
+                    height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--amber-soft)"
+                    style={{
+                      transition:
+                        "y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
                   />
 
-                  {/* Zone 2: Call Deterministic Tool (Bottom Middle) */}
-                  <motion.rect
-                    initial={false}
-                    animate={{
-                      x: toolX,
-                      y: abstainY,
-                      width: round2(Math.max(0, emitX - toolX)),
-                      height: round2(Math.max(0, dpBottom - abstainY)),
-                    }}
-                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                  {/* Zone 2: Call Tool */}
+                  <rect
+                    x={toolX}
+                    y={abstainY}
+                    width={round2(Math.max(0, emitX - toolX))}
+                    height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--telemetry-soft)"
+                    style={{
+                      transition:
+                        "x 220ms cubic-bezier(0.22, 1, 0.36, 1), y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
                   />
 
-                  {/* Zone 3: Emit Answer (Bottom Right) */}
-                  <motion.rect
-                    initial={false}
-                    animate={{
-                      x: emitX,
-                      y: abstainY,
-                      width: round2(Math.max(0, dpRight - emitX)),
-                      height: round2(Math.max(0, dpBottom - abstainY)),
-                    }}
-                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                  {/* Zone 3: Emit */}
+                  <rect
+                    x={emitX}
+                    y={abstainY}
+                    width={round2(Math.max(0, dpRight - emitX))}
+                    height={round2(Math.max(0, dpBottom - abstainY))}
                     fill="var(--verified-soft)"
+                    style={{
+                      transition:
+                        "x 220ms cubic-bezier(0.22, 1, 0.36, 1), y 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
                   />
 
                   {/* Boundary hairlines */}
-                  <motion.line
+                  <line
                     x1={dpLeft}
                     x2={dpRight}
-                    initial={false}
-                    animate={{ y1: abstainY, y2: abstainY }}
+                    y1={abstainY}
+                    y2={abstainY}
                     stroke="var(--signal)"
                     strokeWidth={1.6}
                     strokeDasharray="5 4"
                   />
-                  <motion.line
-                    initial={false}
-                    animate={{ x1: toolX, x2: toolX, y1: abstainY, y2: dpBottom }}
+                  <line
+                    x1={toolX}
+                    x2={toolX}
+                    y1={abstainY}
+                    y2={dpBottom}
                     stroke="var(--telemetry)"
                     strokeWidth={1.4}
                   />
-                  <motion.line
-                    initial={false}
-                    animate={{ x1: emitX, x2: emitX, y1: abstainY, y2: dpBottom }}
+                  <line
+                    x1={emitX}
+                    x2={emitX}
+                    y1={abstainY}
+                    y2={dpBottom}
                     stroke="var(--verified)"
                     strokeWidth={1.4}
                   />
@@ -462,32 +617,32 @@ export function ChapterAgenticRetrieval({
                   >
                     Abstain / Escalate (Safety Mask)
                   </text>
-                  <motion.text
-                    initial={false}
-                    animate={{ x: dpLeft + 8, y: dpBottom - 10 }}
+                  <text
+                    x={dpLeft + 8}
+                    y={dpBottom - 10}
                     fill="var(--amber)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
                     Reason
-                  </motion.text>
-                  <motion.text
-                    initial={false}
-                    animate={{ x: toolX + 8, y: dpBottom - 10 }}
+                  </text>
+                  <text
+                    x={toolX + 8}
+                    y={dpBottom - 10}
                     fill="var(--telemetry)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
                     Call Tool
-                  </motion.text>
-                  <motion.text
-                    initial={false}
-                    animate={{ x: Math.min(dpRight - 36, emitX + 8), y: dpBottom - 10 }}
+                  </text>
+                  <text
+                    x={Math.min(dpRight - 36, emitX + 8)}
+                    y={dpBottom - 10}
                     fill="var(--verified)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
                     Emit
-                  </motion.text>
+                  </text>
 
-                  {/* 14 sample episodes re-colored dynamically as boundaries move */}
+                  {/* 14 sample episodes */}
                   {SAMPLE_EPISODES.map((ep) => {
                     const cx = round2(dpLeft + ep.conf * dpW);
                     const cy = round2(dpBottom - ep.ood * dpH);
@@ -509,10 +664,14 @@ export function ChapterAgenticRetrieval({
                         aria-label={`${ep.id} (${ep.domain}), confidence ${(ep.conf * 100).toFixed(0)}%, OOD risk ${(ep.ood * 100).toFixed(0)}%, routed to ${act}`}
                         cx={cx}
                         cy={cy}
-                        r={isHover ? 6.2 : 4.5}
+                        r={isHover ? 6.2 : 4.2}
                         fill={dotColor}
-                        stroke={isHover ? "var(--ink)" : "var(--surface)"}
+                        stroke={isHover ? "var(--ink)" : "var(--bg)"}
                         strokeWidth={1.5}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setProbePt({ conf: ep.conf, ood: ep.ood });
+                        }}
                         onMouseEnter={() => setHoveredEpId(ep.id)}
                         onMouseLeave={() => setHoveredEpId(null)}
                         onFocus={() => setHoveredEpId(ep.id)}
@@ -524,6 +683,46 @@ export function ChapterAgenticRetrieval({
                     );
                   })}
 
+                  {/* Interactive User Probe Crosshair */}
+                  <g className="pointer-events-none">
+                    <line
+                      x1={probeX}
+                      y1={dpTop}
+                      x2={probeX}
+                      y2={dpBottom}
+                      stroke={probeActionColor}
+                      strokeWidth={0.9}
+                      strokeDasharray="2 3"
+                      opacity={0.65}
+                    />
+                    <line
+                      x1={dpLeft}
+                      y1={probeY}
+                      x2={dpRight}
+                      y2={probeY}
+                      stroke={probeActionColor}
+                      strokeWidth={0.9}
+                      strokeDasharray="2 3"
+                      opacity={0.65}
+                    />
+                    <circle
+                      cx={probeX}
+                      cy={probeY}
+                      r={10}
+                      fill="none"
+                      stroke={probeActionColor}
+                      strokeWidth={1.5}
+                    />
+                    <circle
+                      cx={probeX}
+                      cy={probeY}
+                      r={4}
+                      fill="var(--ink)"
+                      stroke={probeActionColor}
+                      strokeWidth={1.6}
+                    />
+                  </g>
+
                   {/* Frame border */}
                   <rect
                     x={dpLeft}
@@ -532,10 +731,9 @@ export function ChapterAgenticRetrieval({
                     height={dpH}
                     fill="none"
                     stroke="var(--line-strong)"
-                    rx={4}
+                    rx={3}
                   />
 
-                  {/* Axis labels */}
                   <text
                     x={(dpLeft + dpRight) / 2}
                     y={246}
@@ -559,15 +757,42 @@ export function ChapterAgenticRetrieval({
               </div>
             </div>
 
-            {/* RIGHT 5 COLS: Asymmetric-Risk Sliders + Real-Time Oracle Utility Bars */}
-            <div className="flex flex-col justify-between gap-6 p-5 sm:p-7 lg:col-span-5">
+            {/* RIGHT 5 COLS: Cost Matrix Controls + Live Probe Verdict + Diverging Utility */}
+            <div className="flex flex-col justify-between gap-7 lg:col-span-5 lg:border-l lg:border-[var(--line)] lg:pl-10">
+              {/* Live Interactive Probe Verdict Readout */}
+              <div
+                className="flex items-center justify-between gap-3 border-l-2 py-1 pl-4"
+                style={{ borderColor: probeActionColor }}
+              >
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+                    Live Probe Coordinates
+                  </div>
+                  <div className="mt-1 font-mono text-xs tabular-nums text-[var(--ink)]">
+                    Conf <strong>{(probePt.conf * 100).toFixed(0)}%</strong> · OOD{" "}
+                    <strong>{(probePt.ood * 100).toFixed(0)}%</strong>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                    Optimal Action
+                  </div>
+                  <div
+                    className="font-editorial text-2xl leading-none uppercase"
+                    style={{ color: probeActionColor }}
+                  >
+                    {probeAction === "tool" ? "Call Tool" : probeAction}
+                  </div>
+                </div>
+              </div>
+
+              {/* Cost Matrix Sliders */}
               <div className="space-y-5">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
+                <div className="flex items-center gap-2 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--amber)]" />
                   <span>Cost Matrix Controls</span>
                 </div>
 
-                {/* Hallucination Penalty Multiplier */}
                 <div>
                   <div className="mb-2 flex items-baseline justify-between text-xs">
                     <span className="text-[var(--ink-2)]">
@@ -596,7 +821,6 @@ export function ChapterAgenticRetrieval({
                   </div>
                 </div>
 
-                {/* External Tool Call Cost */}
                 <div>
                   <div className="mb-2 flex items-baseline justify-between text-xs">
                     <span className="text-[var(--ink-2)]">
@@ -626,15 +850,14 @@ export function ChapterAgenticRetrieval({
                 </div>
               </div>
 
-              {/* Diverging Oracle Utility Bars anchored to Postgres action_routing_124 */}
+              {/* Diverging Oracle Net Utility Tracks */}
               <div className="space-y-3.5 border-t border-[var(--line)] pt-5">
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
                   <span>Oracle Net Utility (124 Episodes)</span>
                   <span>Zero-line = 0%</span>
                 </div>
                 {simulatedUtilities.map((arm, idx) => {
                   const pgRow = routingRows[idx];
-                  // Map [-100, +100] onto [0%, 100%] with 0% at 45% mark
                   const zeroMark = 45;
                   const isPos = arm.utility >= 0;
                   const barLeft = isPos
@@ -656,7 +879,7 @@ export function ChapterAgenticRetrieval({
                           className="font-mono text-xs font-bold"
                         />
                       </div>
-                      <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--well)]">
+                      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--well)]">
                         <div
                           className="absolute inset-y-0 w-px bg-[var(--line-strong)]"
                           style={{ left: `${zeroMark}%` }}
@@ -679,238 +902,276 @@ export function ChapterAgenticRetrieval({
             </div>
           </div>
         </div>
+      </div>
 
-        {/* PART 3B: Interactive Visual Chunk-Overlap Echo Hijack Demo */}
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          <div className="flex flex-col gap-4 border-b border-[var(--line)] p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em]">
-                <span className="inline-flex items-center gap-1.5 text-[var(--telemetry)]">
-                  <FileSearch className="h-3.5 w-3.5" />
-                  36 Messy 206–495 Token Docs (Legal / Code / JSON)
-                </span>
-                <span className="text-[var(--ink-3)]">·</span>
-                <span style={{ color: armDemo.tone }}>{armDemo.verdict}</span>
-              </div>
-              <h3 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
-                Interactive Chunk-Overlap Echo Hijack Visualizer
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
-                Toggle between <code className="font-mono">overlap=8</code> and{" "}
-                <code className="font-mono">overlap=0</code> on a live sample
-                agreement to see how duplicated boundary tokens score 1.0
-                self-similarity and hijack dense retrieval away from the true
-                clause.
-              </p>
-            </div>
-
-            {/* 3-Arm Live Slicer Switch */}
-            <div className="inline-flex shrink-0 flex-wrap gap-1 self-start rounded-xl border border-[var(--line)] bg-[var(--well)] p-1 lg:self-center">
-              {(
-                [
-                  "ret_fixed60",
-                  "ret_dense_only",
-                  "ret_hybrid_zero_ov",
-                ] as RetrievalArmKey[]
-              ).map((key) => {
-                const active = activeArm === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveArm(key)}
-                    className={`rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold transition ${
-                      active
-                        ? "bg-[var(--ink)] text-[var(--bg)]"
-                        : "text-[var(--ink-2)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {RETRIEVAL_ARM_DEMO[key].short}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Interactive Sample Document Slicer */}
-          <div className="p-5 sm:p-7">
-            {/* Live Query Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--well)]/60 px-4 py-3 font-mono text-xs">
-              <div className="flex items-center gap-2.5">
-                <Scissors className="h-4 w-4 shrink-0 text-[var(--ink-3)]" />
-                <span className="text-[var(--ink-3)]">QUERY:</span>
-                <span className="font-semibold text-[var(--ink)]">
-                  &ldquo;What is the maximum indemnity cap USD for Priority-1 SLA breaches?&rdquo;
-                </span>
-              </div>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                style={{
-                  color: armDemo.tone,
-                  backgroundColor:
-                    activeArm === "ret_hybrid_zero_ov"
-                      ? "var(--verified-soft)"
-                      : activeArm === "ret_dense_only"
-                      ? "var(--amber-soft)"
-                      : "var(--signal-soft)",
-                }}
-              >
-                {armDemo.topChunkIsNeedle ? (
-                  <CheckCircle2 className="h-3 w-3" />
-                ) : (
-                  <AlertTriangle className="h-3 w-3" />
-                )}
-                Rank #1: {armDemo.topChunkTitle} ({armDemo.topChunkScore})
+      {/* STAGE 3B: TACTILE DOCUMENT RIBBON SLICER & ECHO-ARC VISUALIZER */}
+      <div
+        ref={slicerRef}
+        className="mx-auto max-w-[1380px] px-5 py-16 sm:px-8 sm:py-24"
+      >
+        <div className="flex flex-col gap-5 pb-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.18em]">
+              <span className="inline-flex items-center gap-1.5 text-[var(--telemetry)]">
+                <FileSearch className="h-3.5 w-3.5" />
+                36 Messy 206–495 Token Docs (Legal / Code / JSON)
               </span>
+              <span className="text-[var(--ink-3)]">/</span>
+              <span style={{ color: armDemo.tone }}>{armDemo.verdict}</span>
             </div>
-
-            {/* Sliced Chunks Visualization */}
-            <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-3">
-              {armDemo.chunks.map((chunk) => {
-                const isRank1 = chunk.rank === 1;
-                const borderColor = chunk.isTruncated
-                  ? "var(--signal-line)"
-                  : isRank1 && chunk.isNeedle
-                  ? "var(--verified-line)"
-                  : isRank1 && !chunk.isNeedle
-                  ? "var(--signal-line)"
-                  : "var(--line)";
-
-                return (
-                  <motion.div
-                    key={`${activeArm}-${chunk.id}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25 }}
-                    className={`flex flex-col justify-between rounded-xl border p-4 ${
-                      chunk.isTruncated ? "border-dashed opacity-70" : ""
-                    }`}
-                    style={{
-                      borderColor,
-                      backgroundColor:
-                        isRank1 && chunk.isNeedle
-                          ? "var(--verified-soft)"
-                          : isRank1 && !chunk.isNeedle
-                          ? "var(--signal-soft)"
-                          : "var(--bg)",
-                    }}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 font-mono text-[10px]">
-                        <span className="min-w-0 uppercase tracking-wider text-[var(--ink-3)]">
-                          {chunk.label}
-                        </span>
-                        <span
-                          className="shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-bold"
-                          style={{
-                            color:
-                              chunk.isNeedle && isRank1
-                                ? "var(--verified)"
-                                : chunk.isTruncated || (isRank1 && !chunk.isNeedle)
-                                ? "var(--signal)"
-                                : "var(--ink-2)",
-                            backgroundColor: "var(--well)",
-                          }}
-                        >
-                          {chunk.tag}
-                        </span>
-                      </div>
-
-                      <div className="mt-3 space-y-2 font-mono text-[11.5px] leading-relaxed">
-                        {chunk.overlapLead && (
-                          <span className="inline-block rounded border border-[var(--signal-line)] bg-[var(--signal-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--signal)]">
-                            [ECHO OVERLAP] {chunk.overlapLead}
-                          </span>
-                        )}
-                        <p className="text-[var(--ink)]">{chunk.text}</p>
-                        {chunk.overlapTail && (
-                          <span className="inline-block rounded border border-[var(--signal-line)] bg-[var(--signal-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--signal)]">
-                            [ECHO OVERLAP] {chunk.overlapTail}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-[var(--line)] pt-2.5 font-mono text-[11px]">
-                      <span className="text-[var(--ink-3)]">
-                        {chunk.rank ? `Retrieved Rank #${chunk.rank}` : "Not Indexed"}
-                      </span>
-                      <span className="font-bold tabular-nums text-[var(--ink)]">
-                        score {chunk.score}
-                      </span>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            <p className="mt-4 text-xs leading-relaxed text-[var(--ink-2)]">
-              <strong className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink)]">
-                Mechanism:{" "}
-              </strong>
-              {armDemo.explanation}
+            <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
+              Chunk-Overlap Echo Hijack Ribbon
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-2)]">
+              Toggle between <code className="font-mono text-xs">overlap=8</code>{" "}
+              and <code className="font-mono text-xs">overlap=0</code> on a live
+              sample agreement to watch duplicated boundary phrases fire echo
+              feedback arcs into Chunk #2 and hijack dense retrieval.
             </p>
-
-            {/* Real 36-Document PostgreSQL Benchmark Ledger */}
-            <div className="mt-6 grid grid-cols-1 divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] md:grid-cols-3 md:divide-x md:divide-y-0">
-              {retrievalRows.map((row, idx) => {
-                const key = row.id as RetrievalArmKey;
-                const isSelected = activeArm === key;
-                const isWinner = idx === 2;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => setActiveArm(key)}
-                    className={`p-4 text-left transition ${
-                      isSelected ? "bg-[var(--well)]/80" : "hover:bg-[var(--well)]/35"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
-                      <span className="text-[var(--ink-3)]">
-                        Arm 0{idx + 1} · {String(row.details.matched_docs ?? "")}
-                      </span>
-                      {isWinner && (
-                        <span className="font-bold text-[var(--verified)]">
-                          −46.2% ECHO
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1.5 text-sm font-semibold text-[var(--ink)]">
-                      {row.arm_label}
-                    </div>
-                    <div className="mt-3 flex items-baseline gap-5 font-mono tabular-nums">
-                      <div>
-                        <div className="text-[9.5px] uppercase text-[var(--ink-3)]">
-                          Needle Binding
-                        </div>
-                        <div
-                          className="text-lg font-bold"
-                          style={{
-                            color: isWinner
-                              ? "var(--verified)"
-                              : idx === 1
-                              ? "var(--amber)"
-                              : "var(--signal)",
-                          }}
-                        >
-                          {row.primary_metric_value.toFixed(0)}%
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[9.5px] uppercase text-[var(--ink-3)]">
-                          Echo Hijack ↓
-                        </div>
-                        <div className="text-lg font-bold text-[var(--ink)]">
-                          {row.secondary_metric_value.toFixed(2)}%
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
           </div>
+
+          <div className="inline-flex shrink-0 flex-wrap gap-1 self-start rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 lg:self-end">
+            {(
+              [
+                "ret_fixed60",
+                "ret_dense_only",
+                "ret_hybrid_zero_ov",
+              ] as RetrievalArmKey[]
+            ).map((key) => {
+              const active = activeArm === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveArm(key)}
+                  className={`rounded-full px-3.5 py-1.5 font-mono text-[11px] font-semibold transition ${
+                    active
+                      ? "bg-[var(--ink)] text-[var(--bg)]"
+                      : "text-[var(--ink-2)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {RETRIEVAL_ARM_DEMO[key].short}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Live Query & Top-1 Rank Strip (Hairline open bar) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[var(--line)] py-4 font-mono text-xs">
+          <div className="flex items-center gap-2.5">
+            <Scissors className="h-4 w-4 shrink-0 text-[var(--ink-3)]" />
+            <span className="text-[var(--ink-3)]">QUERY:</span>
+            <span className="font-semibold text-[var(--ink)]">
+              &ldquo;What is the maximum indemnity cap USD for Priority-1 SLA
+              breaches?&rdquo;
+            </span>
+          </div>
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold"
+            style={{
+              color: armDemo.tone,
+              backgroundColor:
+                activeArm === "ret_hybrid_zero_ov"
+                  ? "var(--verified-soft)"
+                  : activeArm === "ret_dense_only"
+                  ? "var(--amber-soft)"
+                  : "var(--signal-soft)",
+            }}
+          >
+            {armDemo.topChunkIsNeedle ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5" />
+            )}
+            Rank #1: {armDemo.topChunkTitle} ({armDemo.topChunkScore})
+          </span>
+        </div>
+
+        {/* Live Glowing Echo-Hijack Arcs Schematic (visible in overlap=8 mode on desktop) */}
+        {activeArm === "ret_dense_only" && (
+          <div className="mt-4 hidden md:block" aria-hidden="true">
+            <svg viewBox="0 0 960 66" className="h-14 w-full overflow-visible">
+              <path
+                className="ch3-echo-arc"
+                d="M 270 58 C 315 8, 410 8, 455 58"
+                fill="none"
+                stroke="var(--signal)"
+                strokeWidth={2}
+              />
+              <path
+                className="ch3-echo-arc"
+                d="M 690 58 C 645 8, 550 8, 505 58"
+                fill="none"
+                stroke="var(--signal)"
+                strokeWidth={2}
+              />
+              <circle cx={480} cy={58} r={4.5} fill="var(--signal)" />
+              <text
+                x={480}
+                y={16}
+                textAnchor="middle"
+                fill="var(--signal)"
+                className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]"
+              >
+                Boundary Echo Resonance (2× Duplicated SLA Phrase → 0.94 Self-Similarity Hijack)
+              </text>
+            </svg>
+          </div>
+        )}
+
+        {/* Open-Air Sliced Manuscript Columns (Border-top sculptural slices, zero heavy card walls) */}
+        <div
+          className={`mt-6 grid grid-cols-1 gap-8 ${
+            armDemo.chunks.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"
+          }`}
+        >
+          {armDemo.chunks.map((chunk) => {
+            const isRank1 = chunk.rank === 1;
+            const topColor = chunk.isTruncated
+              ? "var(--signal)"
+              : isRank1 && chunk.isNeedle
+              ? "var(--verified)"
+              : isRank1 && !chunk.isNeedle
+              ? "var(--signal)"
+              : "var(--line-strong)";
+
+            return (
+              <div
+                key={`${activeArm}-${chunk.id}`}
+                className={`ch3-chunk-slice flex flex-col justify-between border-t-2 pt-5 ${
+                  chunk.isTruncated ? "border-dashed opacity-70" : ""
+                }`}
+                style={{ borderTopColor: topColor }}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 font-mono text-[10px]">
+                    <span className="min-w-0 uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                      {chunk.label}
+                    </span>
+                    <span
+                      className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-bold"
+                      style={{
+                        color:
+                          chunk.isNeedle && isRank1
+                            ? "var(--verified)"
+                            : chunk.isTruncated || (isRank1 && !chunk.isNeedle)
+                            ? "var(--signal)"
+                            : "var(--ink-2)",
+                        backgroundColor:
+                          chunk.isNeedle && isRank1
+                            ? "var(--verified-soft)"
+                            : chunk.isTruncated || (isRank1 && !chunk.isNeedle)
+                            ? "var(--signal-soft)"
+                            : "var(--well)",
+                      }}
+                    >
+                      {chunk.tag}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 space-y-2.5 font-mono text-[12px] leading-relaxed">
+                    {chunk.overlapLead && (
+                      <span className="inline-block rounded bg-[var(--signal-soft)] px-2 py-1 text-[10.5px] font-semibold text-[var(--signal)]">
+                        [ECHO OVERLAP] {chunk.overlapLead}
+                      </span>
+                    )}
+                    <p className="text-[var(--ink)]">{chunk.text}</p>
+                    {chunk.overlapTail && (
+                      <span className="inline-block rounded bg-[var(--signal-soft)] px-2 py-1 text-[10.5px] font-semibold text-[var(--signal)]">
+                        [ECHO OVERLAP] {chunk.overlapTail}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-6 flex items-center justify-between border-t border-[var(--line)] pt-3 font-mono text-[11px]">
+                  <span className="text-[var(--ink-3)]">
+                    {chunk.rank ? `Retrieved Rank #${chunk.rank}` : "Not Indexed"}
+                  </span>
+                  <span className="font-bold tabular-nums text-[var(--ink)]">
+                    score {chunk.score}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="mt-8 border-l-2 border-[var(--line-strong)] pl-4 text-sm leading-relaxed text-[var(--ink-2)]">
+          <strong className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink)]">
+            Mechanism —{" "}
+          </strong>
+          {armDemo.explanation}
+        </p>
+
+        {/* De-Tabularized 36-Document Benchmark Pillars */}
+        <div className="mt-12 grid grid-cols-1 gap-8 border-t border-[var(--line)] pt-8 md:grid-cols-3">
+          {retrievalRows.map((row, idx) => {
+            const key = row.id as RetrievalArmKey;
+            const isSelected = activeArm === key;
+            const isWinner = idx === 2;
+            const accent = isWinner
+              ? "var(--verified)"
+              : idx === 1
+              ? "var(--amber)"
+              : "var(--signal)";
+            return (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => setActiveArm(key)}
+                className={`group text-left transition ${
+                  isSelected ? "opacity-100" : "opacity-65 hover:opacity-100"
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
+                  <span className="text-[var(--ink-3)]">
+                    Arm 0{idx + 1} · {String(row.details.matched_docs ?? "")}
+                  </span>
+                  {isWinner && (
+                    <span className="font-bold text-[var(--verified)]">
+                      −46.2% ECHO
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1.5 font-architect text-sm font-bold text-[var(--ink)]">
+                  {row.arm_label}
+                </div>
+                <div className="mt-3 flex items-baseline gap-7">
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                      Needle Binding
+                    </div>
+                    <div
+                      className="font-editorial text-3xl leading-none tabular-nums"
+                      style={{ color: accent }}
+                    >
+                      {row.primary_metric_value.toFixed(0)}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                      Echo Hijack ↓
+                    </div>
+                    <div className="font-editorial text-3xl leading-none tabular-nums text-[var(--ink)]">
+                      {row.secondary_metric_value.toFixed(2)}%
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 h-[2px] w-full bg-[var(--line)]">
+                  {isSelected && (
+                    <motion.div
+                      layoutId="retrieval-arm-filament"
+                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      className="h-full w-full"
+                      style={{ backgroundColor: accent }}
+                    />
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>

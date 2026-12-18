@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Terminal,
 } from "lucide-react";
+import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
 import { useTrace } from "@/lib/traced-fetch";
 import { copyTextSafely } from "@/lib/utils";
 
@@ -106,18 +107,23 @@ export const SYSTEM_PRESETS: Array<{
 interface SchemaTableSpec {
   id: string;
   name: string;
+  short: string;
   rowsLabel: string;
   rls: string;
   index: string;
   fk?: string;
   columns: string[];
   purpose: string;
+  x: number;
+  y: number;
+  tone: string;
 }
 
 const SCHEMA_TABLES: SchemaTableSpec[] = [
   {
     id: "eval_experiments",
     name: "eval_experiments",
+    short: "eval_experiments",
     rowsLabel: "4 rows",
     rls: "SELECT (anon)",
     index: "PK(id), UNIQUE(slug)",
@@ -129,11 +135,16 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "flop_budget_pf numeric",
       "metadata jsonb",
     ],
-    purpose: "Master registry of benchmark studies, FLOP parity metadata & kill-gate verdicts.",
+    purpose:
+      "Master registry of benchmark studies, FLOP parity metadata & kill-gate verdicts.",
+    x: 24,
+    y: 34,
+    tone: "var(--telemetry)",
   },
   {
     id: "eval_pairs",
     name: "eval_pairs",
+    short: "eval_pairs",
     rowsLabel: "75 rows",
     rls: "SELECT (anon)",
     index: "BTREE (category, domain)",
@@ -148,12 +159,17 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "linear_shortcut_score float8",
       "ortho_k32_score float8",
     ],
-    purpose: "75 exact real SONAR pairs (50 minimal contradictions + 25 paraphrases, 5 clinical).",
+    purpose:
+      "75 exact real SONAR pairs (50 minimal contradictions + 25 paraphrases, 5 clinical).",
+    x: 234,
+    y: 22,
+    tone: "var(--signal)",
   },
   {
     id: "audit_annotations",
     name: "audit_annotations",
-    rowsLabel: "3+ rows (live CRUD)",
+    short: "audit_annotations",
+    rowsLabel: "3+ rows",
     rls: "INSERT + scoped DELETE (is_seeded = false)",
     index: "BTREE (pair_id, created_at DESC)",
     fk: "pair_id → eval_pairs.id",
@@ -165,11 +181,16 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "note text",
       "is_seeded bool",
     ],
-    purpose: "Live reviewer rubric tags & notes persisted via Zod-validated POST/DELETE APIs.",
+    purpose:
+      "Live reviewer rubric tags & notes persisted via Zod-validated POST/DELETE APIs.",
+    x: 234,
+    y: 112,
+    tone: "var(--verified)",
   },
   {
     id: "representation_runs",
     name: "representation_runs",
+    short: "representation_runs",
     rowsLabel: "6 rows",
     rls: "SELECT (anon)",
     index: "BTREE (stage_order ASC)",
@@ -181,11 +202,16 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "cknna_10 float8",
       "fewshot_curve jsonb",
     ],
-    purpose: "DINOv2 × MS-COCO alignment runs, eRank autopsy progression, and few-shot JSONB.",
+    purpose:
+      "DINOv2 × MS-COCO alignment runs, eRank autopsy progression, and few-shot JSONB.",
+    x: 24,
+    y: 132,
+    tone: "var(--verified)",
   },
   {
     id: "agentic_benchmarks",
     name: "agentic_benchmarks",
+    short: "agentic_benchmarks",
     rowsLabel: "6 rows",
     rls: "SELECT (anon)",
     index: "BTREE (suite, display_order)",
@@ -197,11 +223,16 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "secondary_metric_value float8",
       "details jsonb",
     ],
-    purpose: "124-episode asymmetric-risk routing & 36-document zero-overlap retrieval arms.",
+    purpose:
+      "124-episode asymmetric-risk routing & 36-document zero-overlap retrieval arms.",
+    x: 24,
+    y: 214,
+    tone: "var(--amber)",
   },
   {
     id: "stress_test_runs",
     name: "stress_test_runs",
+    short: "stress_test_runs",
     rowsLabel: "live ledger",
     rls: "Bounded INSERT + SELECT",
     index: "BTREE (created_at DESC)",
@@ -213,7 +244,11 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "computed_auc float8",
       "identical_pair_flagged bool",
     ],
-    purpose: "Persisted probe threshold/confusion-matrix simulations triggered from Chapter 01.",
+    purpose:
+      "Persisted probe threshold/confusion-matrix simulations triggered from Chapter 01.",
+    x: 234,
+    y: 204,
+    tone: "var(--telemetry)",
   },
 ];
 
@@ -250,6 +285,9 @@ export function ChapterSystemsStack({
     cacheControl: string | null;
     data: unknown;
   } | null>(null);
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const pulsePacketRef = useRef<SVGCircleElement>(null);
   const presetSeqRef = useRef(0);
   const presetAbortRef = useRef<AbortController | null>(null);
 
@@ -258,6 +296,57 @@ export function ChapterSystemsStack({
       presetAbortRef.current?.abort();
     };
   }, []);
+
+  // GSAP ScrollTrigger choreography for Chapter 04
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || prefersReducedMotion()) return;
+    const { gsap } = getGsap();
+
+    const ctx = gsap.context(() => {
+      gsap.to(".ch4-watermark", {
+        yPercent: -18,
+        ease: "none",
+        scrollTrigger: {
+          trigger: el,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      gsap.fromTo(
+        ".ch4-reveal",
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.68,
+          stagger: 0.1,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: ".ch4-header",
+            start: "top 86%",
+            once: true,
+          },
+        }
+      );
+    }, el);
+
+    return () => ctx.revert();
+  }, []);
+
+  // Fire a crisp kinetic GSAP light-packet burst across the optical conduit on every real API call
+  useEffect(() => {
+    if (!lastPulseAt || !pulsePacketRef.current || prefersReducedMotion()) return;
+    const { gsap } = getGsap();
+    gsap.fromTo(
+      pulsePacketRef.current,
+      { attr: { cx: 0 }, opacity: 1 },
+      { attr: { cx: 800 }, opacity: 0, duration: 0.95, ease: "power2.out" }
+    );
+  }, [lastPulseAt]);
 
   const runPreset = useCallback(
     async (preset: (typeof SYSTEM_PRESETS)[number]) => {
@@ -295,7 +384,9 @@ export function ChapterSystemsStack({
             serverTiming: null,
             requestId: null,
             cacheControl: null,
-            data: { error: "Network request failed. Check connectivity and retry." },
+            data: {
+              error: "Network request failed. Check connectivity and retry.",
+            },
           });
         }
       } finally {
@@ -367,166 +458,196 @@ export function ChapterSystemsStack({
     },
   ];
 
+  const getDynamicCount = (t: SchemaTableSpec) => {
+    if (t.id === "eval_pairs" && health)
+      return `${health.database.counts.evalPairs} rows`;
+    if (t.id === "representation_runs" && health)
+      return `${health.database.counts.representationRuns} rows`;
+    if (t.id === "audit_annotations" && health)
+      return `${health.database.counts.auditAnnotations} rows`;
+    if (t.id === "stress_test_runs" && health)
+      return `${health.database.counts.stressTestRuns} rows`;
+    return t.rowsLabel;
+  };
+
   return (
     <section
+      ref={sectionRef}
       id="chapter-04"
-      className="scroll-mt-24 border-t border-[var(--line)] py-20 sm:py-28"
+      className="relative scroll-mt-20 overflow-hidden border-t border-[var(--line)]"
     >
-      <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-        {/* Chapter Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
+      {/* Monumental Header + Open-Air Optical Telemetry Conduit */}
+      <div className="relative mx-auto max-w-[1380px] px-5 pb-14 pt-20 sm:px-8 sm:pb-16 sm:pt-28">
+        <div
+          aria-hidden="true"
+          className="ch4-watermark chapter-watermark pointer-events-none absolute -right-4 top-8 text-[9rem] opacity-35 sm:right-6 sm:text-[13rem] lg:text-[17rem]"
         >
-          <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-              <span className="text-[var(--telemetry)]">
+          04
+        </div>
+
+        <div className="ch4-header relative z-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+          <div className="ch4-reveal lg:col-span-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span className="font-semibold text-[var(--telemetry)]">
                 04 / LIVE FULL-STACK SYSTEMS
               </span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>SUPABASE POSTGRESQL 17</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>0 SECURITY ADVISOR LINTS</span>
             </div>
-            <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
+            <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
               Built to hold under{" "}
-              <span className="font-editorial font-normal italic text-[var(--telemetry)]">
-                inspection.
-              </span>
+              <em className="italic text-[var(--telemetry)]">inspection.</em>
             </h2>
           </div>
-          <p className="text-sm leading-relaxed text-[var(--ink-2)] lg:col-span-4 lg:pb-1">
+          <p className="ch4-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
             Nothing here is mocked JSON. Every filter, simulation, and rubric tag
             executes against live RLS-hardened PostgreSQL 17 tables through
             Zod-validated HTTPS endpoints with inspectable{" "}
             <code className="font-mono text-xs">Server-Timing</code> telemetry.
           </p>
-        </motion.div>
+        </div>
 
-        {/* Optical End-to-End Request Pipeline */}
-        <div className="mt-12 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7">
+        {/* STAGE 4A: Open-Air Optical Request Conduit (Zero boxed cards) */}
+        <div className="relative z-10 mt-14 border-t border-[var(--line)] pt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink-2)]">
+            <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--ink-2)]">
               <ShieldCheck className="h-4 w-4 text-[var(--verified)]" />
-              <span>End-to-End Request Lifecycle</span>
+              <span>Live End-to-End Request Conduit</span>
             </div>
             <div className="flex items-center gap-3 font-mono text-[11px]">
               <span className="inline-flex items-center gap-1.5 text-[var(--verified)]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--verified)]" />
                 TLS 1.3 + Row-Level Security
               </span>
-              <span className="hidden text-[var(--ink-3)] sm:inline">·</span>
+              <span className="hidden text-[var(--ink-3)] sm:inline">/</span>
               <span className="hidden text-[var(--ink-3)] sm:inline">
                 {health?.transport.region ?? "vercel-edge"}
               </span>
             </div>
           </div>
 
-          <div className="relative mt-6 grid grid-cols-1 gap-4 md:grid-cols-4">
-            {/* Optical pulse beam on desktop */}
+          {/* Horizontal Optical Pulse Rail */}
+          <div className="relative mt-6">
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 top-1/2 hidden h-4 w-[calc(100%-5rem)] -translate-y-1/2 md:block"
+              className="pointer-events-none mb-2 hidden h-5 w-full md:block"
               preserveAspectRatio="none"
-              viewBox="0 0 800 16"
+              viewBox="0 0 800 20"
             >
               <line
                 x1={0}
-                y1={8}
+                y1={10}
                 x2={800}
-                y2={8}
+                y2={10}
                 stroke="var(--line-strong)"
-                strokeWidth={1.5}
+                strokeWidth={1.25}
                 strokeDasharray="4 6"
               />
               <motion.circle
-                key={`fwd-${lastPulseAt}`}
-                cy={8}
-                r={3.5}
+                cy={10}
+                r={3}
                 fill="var(--telemetry)"
                 initial={{ cx: 0, opacity: 0 }}
-                animate={{ cx: [0, 800], opacity: [0, 1, 1, 0] }}
-                transition={{ duration: 2.2, repeat: Infinity, ease: "linear" }}
+                animate={{ cx: [0, 800], opacity: [0, 0.9, 0.9, 0] }}
+                transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
               />
               <motion.circle
-                key={`rev-${lastPulseAt}`}
-                cy={8}
-                r={3.5}
+                cy={10}
+                r={3}
                 fill="var(--verified)"
                 initial={{ cx: 800, opacity: 0 }}
-                animate={{ cx: [800, 0], opacity: [0, 1, 1, 0] }}
+                animate={{ cx: [800, 0], opacity: [0, 0.9, 0.9, 0] }}
                 transition={{
-                  duration: 2.2,
-                  delay: 1.1,
+                  duration: 2.8,
+                  delay: 1.4,
                   repeat: Infinity,
                   ease: "linear",
                 }}
               />
+              {/* Live GSAP burst packet triggered on every real API response */}
+              <circle
+                ref={pulsePacketRef}
+                cx={0}
+                cy={10}
+                r={5}
+                fill="var(--signal)"
+                opacity={0}
+              />
             </svg>
 
-            {pipelineNodes.map((n) => {
-              const Icon = n.icon;
-              return (
-                <div
-                  key={n.id}
-                  className="relative z-10 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 transition hover:border-[var(--line-strong)]"
-                >
-                  <div className="flex items-center justify-between font-mono text-[10px]">
-                    <span className="text-[var(--ink-3)]">HOP {n.step}</span>
-                    <Icon className="h-4 w-4" style={{ color: n.tone }} />
+            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 md:grid-cols-4">
+              {pipelineNodes.map((n) => {
+                const Icon = n.icon;
+                return (
+                  <div
+                    key={n.id}
+                    className="border-t border-[var(--line)] pt-4 md:border-t-0 md:pt-0"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span className="text-[var(--ink-3)]">HOP {n.step}</span>
+                      <Icon className="h-4 w-4" style={{ color: n.tone }} />
+                    </div>
+                    <div className="mt-2 font-architect text-sm font-bold text-[var(--ink)]">
+                      {n.title}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-[var(--ink-3)]">
+                      {n.sub}
+                    </div>
                   </div>
-                  <div className="mt-2.5 text-xs font-semibold text-[var(--ink)]">
-                    {n.title}
-                  </div>
-                  <div className="mt-1 font-mono text-[10.5px] text-[var(--ink-3)]">
-                    {n.sub}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Interactive Console + Postgres 17 Schema ERD */}
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* LEFT 7 COLS: Live HTTPS REST Command Console */}
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] p-5 sm:px-6">
-              <div>
-                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--telemetry)]">
-                  <Terminal className="h-3.5 w-3.5" />
-                  <span>LIVE HTTPS REST COMMAND CONSOLE</span>
+      {/* STAGE 4B: FULL-BLEED OPEN-AIR HTTPS COMMAND CONSOLE & SPATIAL SVG SCHEMA GRAPH */}
+      <div
+        className="border-t border-[var(--line)] py-14 sm:py-20"
+        style={{ backgroundColor: "var(--bg-band)" }}
+      >
+        <div className="mx-auto max-w-[1380px] px-5 sm:px-8">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+            {/* LEFT 7 COLS: Live HTTPS REST Command Console */}
+            <div className="lg:col-span-7">
+              <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
+                <div>
+                  <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--telemetry)]">
+                    <Terminal className="h-3.5 w-3.5" />
+                    <span>LIVE HTTPS REST COMMAND CONSOLE</span>
+                  </div>
+                  <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
+                    Execute Production Route Handlers
+                  </h3>
                 </div>
-                <h3 className="mt-1 text-base font-semibold text-[var(--ink)]">
-                  Execute Production Route Handlers
-                </h3>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="/api/openapi.json"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 font-mono text-[11px] font-medium text-[var(--ink-2)] transition hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                  >
+                    OpenAPI 3.1
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="rounded-full bg-[var(--ink)] px-4 py-1.5 font-mono text-[11px] font-semibold text-[var(--bg)] transition hover:opacity-90"
+                  >
+                    Trace Waterfall
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href="/api/openapi.json"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
-                >
-                  OpenAPI 3.1
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="rounded-lg bg-[var(--ink)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--bg)] transition hover:opacity-90"
-                >
-                  Trace Waterfall
-                </button>
-              </div>
-            </div>
 
-            <div className="p-5 sm:p-6">
-              {/* Endpoint preset selectors */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {/* Clean Hairline Endpoint Preset Stream */}
+              <div className="grid grid-cols-1 gap-x-6 gap-y-2 border-y border-[var(--line)] py-4 sm:grid-cols-2">
                 {SYSTEM_PRESETS.map((p) => {
                   const selected = activePresetId === p.id;
                   return (
@@ -535,10 +656,10 @@ export function ChapterSystemsStack({
                       type="button"
                       onClick={() => runPreset(p)}
                       disabled={running}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                      className={`group flex items-center justify-between gap-3 border-l-2 px-3 py-2.5 text-left transition ${
                         selected
-                          ? "border-[var(--line-strong)] bg-[var(--well)]"
-                          : "border-[var(--line)] bg-[var(--bg)]/60 hover:border-[var(--line-strong)]"
+                          ? "border-[var(--telemetry)] bg-[var(--well)]/70"
+                          : "border-transparent hover:border-[var(--line-strong)] hover:bg-[var(--well)]/35"
                       }`}
                     >
                       <div className="min-w-0">
@@ -562,15 +683,15 @@ export function ChapterSystemsStack({
                           {p.path}
                         </div>
                       </div>
-                      <Play className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                      <Play className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition group-hover:text-[var(--ink)]" />
                     </button>
                   );
                 })}
               </div>
 
-              {/* Response Terminal */}
+              {/* Obsidian Live Response Terminal */}
               <div
-                className="mt-5 overflow-hidden rounded-xl border border-[var(--line-strong)]"
+                className="mt-6 overflow-hidden rounded-xl border border-[var(--line-strong)] shadow-2xl"
                 style={{
                   backgroundColor: "var(--terminal-bg)",
                   color: "var(--terminal-ink)",
@@ -579,15 +700,27 @@ export function ChapterSystemsStack({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 font-mono text-[11px]">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span
-                      className="rounded px-2 py-0.5 font-bold"
+                      className="rounded-full px-2.5 py-0.5 font-bold"
                       style={
                         !lastResult
-                          ? { backgroundColor: "rgba(255,255,255,0.1)", color: "#a1a1aa" }
+                          ? {
+                              backgroundColor: "rgba(255,255,255,0.1)",
+                              color: "#a1a1aa",
+                            }
                           : lastResult.status >= 200 && lastResult.status < 300
-                          ? { backgroundColor: "rgba(36,207,157,0.18)", color: "#24cf9d" }
+                          ? {
+                              backgroundColor: "rgba(41,214,163,0.18)",
+                              color: "#29d6a3",
+                            }
                           : lastResult.status === 0 || lastResult.status >= 500
-                          ? { backgroundColor: "rgba(255,92,56,0.2)", color: "#ff5c38" }
-                          : { backgroundColor: "rgba(242,170,48,0.2)", color: "#f2aa30" }
+                          ? {
+                              backgroundColor: "rgba(255,94,58,0.22)",
+                              color: "#ff5e3a",
+                            }
+                          : {
+                              backgroundColor: "rgba(245,177,56,0.22)",
+                              color: "#f5b138",
+                            }
                       }
                     >
                       {running
@@ -599,12 +732,12 @@ export function ChapterSystemsStack({
                         : "IDLE"}
                     </span>
                     {lastResult && (
-                      <span className="tabular-nums text-white/60">
+                      <span className="tabular-nums text-white/65">
                         {lastResult.durationMs}ms
                       </span>
                     )}
                     {lastResult?.serverTiming && (
-                      <span className="text-[#24cf9d]">
+                      <span className="text-[#29d6a3]">
                         {lastResult.serverTiming}
                       </span>
                     )}
@@ -612,16 +745,16 @@ export function ChapterSystemsStack({
                   <button
                     type="button"
                     onClick={handleCopyCurl}
-                    className="inline-flex items-center gap-1.5 rounded border border-white/15 px-2 py-0.5 text-[10px] text-white/80 transition hover:bg-white/10"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-0.5 text-[10px] text-white/85 transition hover:bg-white/10"
                   >
                     {copyStatus === "ok" ? (
                       <>
-                        <Check className="h-3 w-3 text-[#24cf9d]" />
+                        <Check className="h-3 w-3 text-[#29d6a3]" />
                         Copied cURL
                       </>
                     ) : copyStatus === "fail" ? (
                       <>
-                        <AlertTriangle className="h-3 w-3 text-[#ff5c38]" />
+                        <AlertTriangle className="h-3 w-3 text-[#ff5e3a]" />
                         Copy failed
                       </>
                     ) : (
@@ -640,117 +773,216 @@ export function ChapterSystemsStack({
                 </pre>
               </div>
             </div>
-          </div>
 
-          {/* RIGHT 5 COLS: Interactive PostgreSQL 17 Schema ERD */}
-          <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 lg:col-span-5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--amber)]">
-                    RELATIONAL SCHEMA ERD · 6 TABLES
+            {/* RIGHT 5 COLS: SPATIAL INTERACTIVE SVG RELATIONAL ERD GRAPH */}
+            <div className="flex flex-col justify-between lg:col-span-5 lg:border-l lg:border-[var(--line)] lg:pl-10">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--amber)]">
+                      SPATIAL RELATIONAL GRAPH · 6 TABLES
+                    </div>
+                    <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
+                      PostgreSQL 17 &amp; RLS Posture
+                    </h3>
                   </div>
-                  <h3 className="mt-1 text-base font-semibold text-[var(--ink)]">
-                    PostgreSQL 17 &amp; RLS Posture
-                  </h3>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--verified-line)] bg-[var(--verified-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--verified)]">
-                  <CheckCircle2 className="h-3 w-3" />0 Lints
-                </span>
-              </div>
-
-              {/* Relational FK Lineage Micro-Diagram */}
-              <div className="mt-3.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--well)]/45 px-3 py-2 font-mono text-[10px] text-[var(--ink-2)]">
-                <span className="font-semibold text-[var(--ink)]">eval_experiments</span>
-                <span className="text-[var(--telemetry)]">1:N →</span>
-                <span className="font-semibold text-[var(--ink)]">eval_pairs</span>
-                <span className="text-[var(--telemetry)]">1:N →</span>
-                <span className="font-semibold text-[var(--ink)]">audit_annotations</span>
-              </div>
-
-              {/* Interactive 6-Table Relational Map */}
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                {SCHEMA_TABLES.map((t) => {
-                  const active = t.id === selectedTableId;
-                  const dynamicCount =
-                    t.id === "eval_pairs" && health
-                      ? `${health.database.counts.evalPairs} rows`
-                      : t.id === "representation_runs" && health
-                      ? `${health.database.counts.representationRuns} rows`
-                      : t.id === "audit_annotations" && health
-                      ? `${health.database.counts.auditAnnotations} rows`
-                      : t.id === "stress_test_runs" && health
-                      ? `${health.database.counts.stressTestRuns} rows`
-                      : t.rowsLabel;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setSelectedTableId(t.id)}
-                      className={`rounded-xl border p-3 text-left transition ${
-                        active
-                          ? "border-[var(--line-strong)] bg-[var(--well)]"
-                          : "border-[var(--line)] bg-[var(--bg)]/50 hover:border-[var(--line-strong)]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
-                        <span className="truncate font-bold text-[var(--ink)]">
-                          {t.name}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-3)]">
-                        <span>{dynamicCount}</span>
-                        {t.fk && (
-                          <span className="text-[var(--telemetry)]">FK</span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Selected Table Schema Inspector */}
-              <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--well)]/55 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-                  <span className="font-bold text-[var(--ink)]">
-                    public.{selectedTable.name}
-                  </span>
-                  <span className="text-[10px] text-[var(--verified)]">
-                    RLS: {selectedTable.rls}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--verified-line)] bg-[var(--verified-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--verified)]">
+                    <CheckCircle2 className="h-3 w-3" />0 Lints
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
-                  {selectedTable.purpose}
-                </p>
-                {selectedTable.fk && (
-                  <div className="mt-2 font-mono text-[10.5px] text-[var(--telemetry)]">
-                    Relation: {selectedTable.fk}
-                  </div>
-                )}
-                <div className="mt-2 font-mono text-[10.5px] text-[var(--ink-3)]">
-                  Index: {selectedTable.index}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {selectedTable.columns.map((col) => (
-                    <span
-                      key={col}
-                      className="rounded border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+
+                {/* Spatial SVG Node-Link ERD Diagram (Replaces 2x3 uniform grid!) */}
+                <div className="optical-grid mt-5 overflow-hidden rounded-xl border-y border-[var(--line)] bg-[var(--bg)]/80 p-2">
+                  <svg
+                    viewBox="0 0 436 276"
+                    className="h-auto w-full select-none"
+                    role="img"
+                    aria-label="Interactive PostgreSQL 17 relational schema graph with 6 tables and foreign key links"
+                  >
+                    {/* Curved Foreign-Key Vectors */}
+                    {/* eval_experiments -> eval_pairs */}
+                    <path
+                      d="M 192 60 C 214 60, 212 48, 234 48"
+                      fill="none"
+                      stroke={
+                        selectedTableId === "eval_experiments" ||
+                        selectedTableId === "eval_pairs"
+                          ? "var(--telemetry)"
+                          : "var(--line-strong)"
+                      }
+                      strokeWidth={
+                        selectedTableId === "eval_experiments" ||
+                        selectedTableId === "eval_pairs"
+                          ? 2
+                          : 1.25
+                      }
+                    />
+                    <text
+                      x={213}
+                      y={42}
+                      textAnchor="middle"
+                      fill="var(--telemetry)"
+                      className="font-mono text-[8.5px] font-bold"
                     >
-                      {col}
+                      1:N
+                    </text>
+
+                    {/* eval_pairs -> audit_annotations */}
+                    <path
+                      d="M 318 76 C 318 94, 318 94, 318 112"
+                      fill="none"
+                      stroke={
+                        selectedTableId === "eval_pairs" ||
+                        selectedTableId === "audit_annotations"
+                          ? "var(--verified)"
+                          : "var(--line-strong)"
+                      }
+                      strokeWidth={
+                        selectedTableId === "eval_pairs" ||
+                        selectedTableId === "audit_annotations"
+                          ? 2
+                          : 1.25
+                      }
+                    />
+                    <text
+                      x={334}
+                      y={97}
+                      fill="var(--verified)"
+                      className="font-mono text-[8.5px] font-bold"
+                    >
+                      1:N FK
+                    </text>
+
+                    {/* Conceptual experiment lineage lines to auxiliary benchmark tables */}
+                    <path
+                      d="M 108 88 L 108 132"
+                      fill="none"
+                      stroke="var(--line-strong)"
+                      strokeWidth={1.1}
+                      strokeDasharray="3 4"
+                    />
+                    <path
+                      d="M 108 186 L 108 214"
+                      fill="none"
+                      stroke="var(--line-strong)"
+                      strokeWidth={1.1}
+                      strokeDasharray="3 4"
+                    />
+                    <path
+                      d="M 318 166 L 318 204"
+                      fill="none"
+                      stroke="var(--line-strong)"
+                      strokeWidth={1.1}
+                      strokeDasharray="3 4"
+                    />
+
+                    {/* 6 Interactive Spatial Table Nodes */}
+                    {SCHEMA_TABLES.map((t) => {
+                      const active = t.id === selectedTableId;
+                      return (
+                        <g
+                          key={t.id}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Inspect table public.${t.name}, ${getDynamicCount(t)}`}
+                          onClick={() => setSelectedTableId(t.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelectedTableId(t.id);
+                            }
+                          }}
+                          className="cursor-pointer outline-none"
+                        >
+                          <rect
+                            x={t.x}
+                            y={t.y}
+                            width={168}
+                            height={52}
+                            rx={10}
+                            fill={active ? "var(--well)" : "var(--surface)"}
+                            stroke={active ? t.tone : "var(--line-strong)"}
+                            strokeWidth={active ? 1.8 : 1}
+                          />
+                          <circle cx={t.x + 14} cy={t.y + 19} r={3.5} fill={t.tone} />
+                          <text
+                            x={t.x + 24}
+                            y={t.y + 22}
+                            fill="var(--ink)"
+                            className="font-mono text-[10.5px] font-bold"
+                          >
+                            {t.short}
+                          </text>
+                          <text
+                            x={t.x + 24}
+                            y={t.y + 39}
+                            fill="var(--ink-3)"
+                            className="font-mono text-[9.5px]"
+                          >
+                            {getDynamicCount(t)}
+                          </text>
+                          {t.fk && (
+                            <text
+                              x={t.x + 156}
+                              y={t.y + 39}
+                              textAnchor="end"
+                              fill="var(--telemetry)"
+                              className="font-mono text-[9px] font-bold"
+                            >
+                              FK
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+
+                {/* Selected Table Dossier (Borderless left-hairline block) */}
+                <div
+                  className="mt-5 border-l-2 pl-4"
+                  style={{ borderColor: selectedTable.tone }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                    <span className="font-bold text-[var(--ink)]">
+                      public.{selectedTable.name}
                     </span>
-                  ))}
+                    <span className="text-[10px] text-[var(--verified)]">
+                      RLS: {selectedTable.rls}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
+                    {selectedTable.purpose}
+                  </p>
+                  {selectedTable.fk && (
+                    <div className="mt-2 font-mono text-[10.5px] text-[var(--telemetry)]">
+                      Relation: {selectedTable.fk}
+                    </div>
+                  )}
+                  <div className="mt-1 font-mono text-[10.5px] text-[var(--ink-3)]">
+                    Index: {selectedTable.index}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {selectedTable.columns.map((col) => (
+                      <span
+                        key={col}
+                        className="rounded-full border border-[var(--line)] bg-[var(--bg)]/80 px-2.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+                      >
+                        {col}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Security Headers Footnote */}
-            <div className="mt-5 border-t border-[var(--line)] pt-4 font-mono text-[10.5px] leading-relaxed text-[var(--ink-3)]">
-              <span className="font-semibold text-[var(--ink)]">
-                Edge Hardening:
-              </span>{" "}
-              HSTS preload (63M s) · X-Frame-Options DENY · nosniff ·
-              parameterized Supabase SQL · Zod schema guards · sliding-window
-              write rate limiting (429).
+              <div className="mt-6 border-t border-[var(--line)] pt-4 font-mono text-[10.5px] leading-relaxed text-[var(--ink-3)]">
+                <span className="font-semibold text-[var(--ink)]">
+                  Edge Hardening:
+                </span>{" "}
+                HSTS preload (63M s) · X-Frame-Options DENY · nosniff ·
+                parameterized Supabase SQL · Zod schema guards · sliding-window
+                write rate limiting (429).
+              </div>
             </div>
           </div>
         </div>

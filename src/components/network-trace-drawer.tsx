@@ -99,7 +99,7 @@ export function NetworkTraceDrawer() {
                 <div>
                   <h2
                     id="trace-drawer-title"
-                    className="text-sm font-semibold text-[var(--ink)]"
+                    className="font-architect text-sm font-bold tracking-[-0.01em] text-[var(--ink)]"
                   >
                     HTTPS &amp; PostgreSQL Request Waterfall
                   </h2>

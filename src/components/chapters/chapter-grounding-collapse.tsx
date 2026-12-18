@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertOctagon, CheckCircle2, Cpu, Eye, Layers } from "lucide-react";
+import { AlertOctagon, CheckCircle2, Cpu, Eye, Layers, Move3d } from "lucide-react";
+import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
+import { Manifold3DCanvas } from "@/components/manifold-3d-canvas";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import type { RepresentationRun } from "@/lib/types";
 
@@ -84,21 +86,6 @@ const AUTOPSY_STAGES = [
 const round3 = (n: number) => Number(n.toFixed(3));
 const round2 = (n: number) => Number(n.toFixed(2));
 
-// Deterministic 56-point 3D Fibonacci sphere projected onto 2D (rounded for exact SSR/client parity)
-const SPHERE_POINTS = Array.from({ length: 56 }, (_, i) => {
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  const y = 1 - (i / 55) * 2;
-  const r = Math.sqrt(Math.max(0, 1 - y * y));
-  const theta = golden * i;
-  const x = round3(Math.cos(theta) * r);
-  const z = round3(Math.sin(theta) * r);
-  const yr = round3(y);
-  // Slightly tilted basis vector for 1D collapse axis
-  const axisProj = round3(x * 0.78 - yr * 0.52 + z * 0.34);
-  return { id: i, x, y: yr, z, axisProj };
-});
-
-// Concrete MS-COCO visual neighborhood concepts for intuitive CKNNA@10 visualization
 const NEIGHBOR_CONCEPTS = [
   "Dog on wet sand",
   "Ocean shoreline wave",
@@ -112,7 +99,6 @@ const NEIGHBOR_CONCEPTS = [
   "Park grass & leash",
 ];
 
-// Realistic lexical-only drift neighbors when local cross-modal geometry fails
 const DRIFT_CONCEPTS = [
   "Sandcastle toy catalog",
   "Tidal chart schedule",
@@ -126,7 +112,6 @@ const DRIFT_CONCEPTS = [
   "Lawn care handbook",
 ];
 
-// Matched neighborhood indices proportional to actual measured CKNNA@10 & mKNN@10 separation
 const MODEL_ALIGNMENT_MATCHES: Record<
   CompareModelKey,
   {
@@ -202,6 +187,78 @@ export function ChapterGroundingCollapse({
   const [metric, setMetric] = useState<AlignmentMetric>("cknna_10");
   const [projType, setProjType] = useState<"ridge" | "procrustes">("ridge");
   const [activeK, setActiveK] = useState<string>("k=500");
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const userTookControlRef = useRef<boolean>(false);
+
+  // GSAP ScrollTrigger Choreography: parallax numeral + scroll-triggered Collapse → Bloom reveal
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || prefersReducedMotion()) return;
+    const { gsap, ScrollTrigger } = getGsap();
+
+    const ctx = gsap.context(() => {
+      gsap.to(".ch2-watermark", {
+        yPercent: -18,
+        ease: "none",
+        scrollTrigger: {
+          trigger: el,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      gsap.fromTo(
+        ".ch2-reveal",
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.68,
+          stagger: 0.1,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: ".ch2-header",
+            start: "top 86%",
+            once: true,
+          },
+        }
+      );
+
+      // Keynote Collapse -> Bloom one-shot animated progression when entering the observatory
+      const proxy = { spread: 0 };
+      ScrollTrigger.create({
+        trigger: ".ch2-manifold-stage",
+        start: "top 74%",
+        once: true,
+        onEnter: () => {
+          if (userTookControlRef.current) return;
+          gsap.fromTo(
+            proxy,
+            { spread: 0 },
+            {
+              spread: 1,
+              duration: 1.9,
+              ease: "power2.inOut",
+              onUpdate: () => {
+                if (userTookControlRef.current) return;
+                setScrubOverride(round2(proxy.spread));
+              },
+              onComplete: () => {
+                if (userTookControlRef.current) return;
+                setScrubOverride(null);
+                setStageIdx(2);
+              },
+            }
+          );
+        },
+      });
+    }, el);
+
+    return () => ctx.revert();
+  }, []);
 
   const stage = AUTOPSY_STAGES[stageIdx];
   const baseSpread = stageIdx === 1 ? 0.0 : stageIdx === 0 ? 0.38 : 1.0;
@@ -325,9 +382,7 @@ export function ChapterGroundingCollapse({
 
   const alignData = MODEL_ALIGNMENT_MATCHES[compareModel];
 
-  // Build exact 1-to-1 bijective target mapping for CKNNA@10 chords:
-  // matched i -> i; unmatched indices undergo a cyclic derangement strictly among unmatched slots
-  // so every right node receives exactly one chord (zero dangling or double-stacked nodes).
+  // Exact 1-to-1 bijective target mapping for CKNNA@10 chords (no dangling or double-stacked nodes)
   const chordMapping = useMemo(() => {
     const matchedSet = new Set(alignData.matchedIndices);
     const unmatched = NEIGHBOR_CONCEPTS.map((_, i) => i).filter(
@@ -361,110 +416,139 @@ export function ChapterGroundingCollapse({
 
   return (
     <section
+      ref={sectionRef}
       id="chapter-02"
-      className="scroll-mt-24 border-t border-[var(--line)] py-20 sm:py-28"
+      className="relative scroll-mt-20 overflow-hidden border-t border-[var(--line)]"
     >
-      <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-        {/* Chapter Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end"
+      {/* Chapter 02 Monumental Header */}
+      <div className="relative mx-auto max-w-[1380px] px-5 pb-12 pt-20 sm:px-8 sm:pb-16 sm:pt-28">
+        <div
+          aria-hidden="true"
+          className="ch2-watermark chapter-watermark pointer-events-none absolute -right-4 top-8 text-[9rem] opacity-35 sm:right-6 sm:text-[13rem] lg:text-[17rem]"
         >
-          <div className="lg:col-span-8">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-              <span className="text-[var(--verified)]">
+          02
+        </div>
+
+        <div className="ch2-header relative z-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+          <div className="ch2-reveal lg:col-span-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+              <span className="font-semibold text-[var(--verified)]">
                 02 / CROSS-MODAL GROUNDING
               </span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>0 IMAGES SEEN</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span>EXACT 37.65 PF PARITY (0.007% DIFF)</span>
             </div>
-            <h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
+            <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
               Loss went down. The manifold{" "}
-              <span className="font-editorial font-normal italic text-[var(--verified)]">
-                bloomed
-              </span>{" "}
-              only after autopsy.
+              <em className="italic text-[var(--verified)]">bloomed</em> only
+              after autopsy.
             </h2>
           </div>
-          <p className="text-sm leading-relaxed text-[var(--ink-2)] lg:col-span-4 lg:pb-1">
-            Evaluated against frozen <code className="font-mono text-xs">facebook/dinov2-base</code> on 500 held-out MS-COCO pairs. A compact JEPA-style text encoder (0% NTP, 0 images) beat a strictly FLOP-matched Causal LLM by{" "}
-            <strong className="font-semibold text-[var(--ink)]">+11.0 CKNNA@10 points</strong> — once we caught and cured a silent 9.2% eRank collapse.
+          <p className="ch2-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
+            Evaluated against frozen{" "}
+            <code className="font-mono text-xs">facebook/dinov2-base</code> on
+            500 held-out MS-COCO pairs. A compact JEPA-style text encoder (0%
+            NTP, 0 images) beat a strictly FLOP-matched Causal LLM by{" "}
+            <strong className="font-semibold text-[var(--ink)]">
+              +11.0 CKNNA@10 points
+            </strong>{" "}
+            — once we caught and cured a silent 9.2% eRank collapse.
           </p>
-        </motion.div>
+        </div>
 
-        {/* HERO INTERACTIVE STAGE 2A: Collapse-to-Bloom Manifold & Singular-Value Scrubber */}
-        <div className="mt-12 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          {/* 3-Stage Stepper Header */}
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] border-b border-[var(--line)] md:grid-cols-3 md:divide-x md:divide-y-0">
-            {AUTOPSY_STAGES.map((s) => {
-              const active = !isCustomScrub && stageIdx === s.id;
-              const tone =
-                s.status === "fail"
-                  ? "var(--signal)"
-                  : s.status === "warn"
-                  ? "var(--amber)"
-                  : "var(--verified)";
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setStageIdx(s.id);
-                    setScrubOverride(null);
-                  }}
-                  className={`relative p-5 text-left transition sm:p-6 ${
-                    active ? "bg-[var(--well)]/75" : "hover:bg-[var(--well)]/35"
-                  }`}
-                >
+        {/* Open-Air 3-Stage Checkpoint Selector (Zero bordered grid cells!) */}
+        <div className="relative z-10 mt-12 grid grid-cols-1 gap-8 border-t border-[var(--line)] pt-8 md:grid-cols-3">
+          {AUTOPSY_STAGES.map((s) => {
+            const active = !isCustomScrub && stageIdx === s.id;
+            const tone =
+              s.status === "fail"
+                ? "var(--signal)"
+                : s.status === "warn"
+                ? "var(--amber)"
+                : "var(--verified)";
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  userTookControlRef.current = true;
+                  setStageIdx(s.id);
+                  setScrubOverride(null);
+                }}
+                className={`group relative pb-3 pt-1 text-left transition ${
+                  active ? "opacity-100" : "opacity-65 hover:opacity-100"
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
+                  <span style={{ color: active ? tone : "var(--ink-3)" }}>
+                    {s.tag}
+                  </span>
+                  {s.status === "fail" ? (
+                    <AlertOctagon className="h-4 w-4" style={{ color: tone }} />
+                  ) : s.status === "pass" ? (
+                    <CheckCircle2 className="h-4 w-4" style={{ color: tone }} />
+                  ) : (
+                    <Layers className="h-4 w-4" style={{ color: tone }} />
+                  )}
+                </div>
+                <div className="mt-2 font-architect text-sm font-bold text-[var(--ink)]">
+                  {s.title}
+                </div>
+                <div className="mt-3 flex items-baseline gap-5 font-mono text-xs tabular-nums">
+                  <span className="text-[var(--ink-2)]">
+                    eRank{" "}
+                    <strong className="text-sm" style={{ color: tone }}>
+                      {s.erank.toFixed(1)}%
+                    </strong>
+                  </span>
+                  <span className="text-[var(--ink-3)]">
+                    CKNNA{" "}
+                    <strong className="text-sm text-[var(--ink)]">
+                      {s.cknna.toFixed(3)}
+                    </strong>
+                  </span>
+                </div>
+                <div className="mt-4 h-[2px] w-full bg-[var(--line)]">
                   {active && (
                     <motion.div
-                      layoutId="autopsy-stage-bar"
-                      className="absolute inset-x-0 top-0 h-[2.5px]"
+                      layoutId="autopsy-stage-filament"
+                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      className="h-full w-full"
                       style={{ backgroundColor: tone }}
                     />
                   )}
-                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
-                    <span style={{ color: active ? tone : "var(--ink-3)" }}>
-                      {s.tag}
-                    </span>
-                    {s.status === "fail" ? (
-                      <AlertOctagon className="h-4 w-4" style={{ color: tone }} />
-                    ) : s.status === "pass" ? (
-                      <CheckCircle2 className="h-4 w-4" style={{ color: tone }} />
-                    ) : (
-                      <Layers className="h-4 w-4" style={{ color: tone }} />
-                    )}
-                  </div>
-                  <div className="mt-2 text-sm font-semibold text-[var(--ink)]">
-                    {s.title}
-                  </div>
-                  <div className="mt-3 flex items-center gap-4 font-mono text-xs tabular-nums">
-                    <span className="text-[var(--ink-2)]">
-                      eRank <strong style={{ color: tone }}>{s.erank.toFixed(1)}%</strong>
-                    </span>
-                    <span className="text-[var(--ink-3)]">
-                      CKNNA <strong className="text-[var(--ink)]">{s.cknna.toFixed(3)}</strong>
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-          {/* Manifold Point Cloud + Singular Value Spectrum + Autopsy Telemetry */}
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* LEFT 5 COLS: Animated 3D-Projected Semantic Manifold Cloud */}
-            <div className="p-5 sm:p-7 lg:col-span-5">
-              <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
-                <span className="text-[var(--ink-3)]">
-                  Representation Geometry (56 Concept Vectors)
+      {/* STAGE 2A: FULL-BLEED OPEN-AIR 3D ORBITABLE MANIFOLD & SPECTRAL OSCILLOSCOPE */}
+      <div
+        className="ch2-manifold-stage relative border-y border-[var(--line)] py-14 sm:py-20"
+        style={{
+          backgroundColor: "var(--bg-band)",
+          backgroundImage:
+            "radial-gradient(50% 60% at 24% 48%, var(--glow-verified), transparent 72%)",
+        }}
+      >
+        <div className="mx-auto max-w-[1380px] px-5 sm:px-8">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+            {/* LEFT 5 COLS: Interactive 3D Orbitable Manifold Canvas */}
+            <div className="lg:col-span-5">
+              <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
+                <span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]">
+                  <Move3d className="h-3.5 w-3.5 text-[var(--ink-2)]" />
+                  3D Manifold · Drag to Orbit
                 </span>
-                <span style={{ color: stageAccent }}>
+                <span className="font-semibold" style={{ color: stageAccent }}>
                   {effectiveErank < 18
                     ? "1D SPIKE COLLAPSE"
                     : effectiveErank < 42
@@ -473,91 +557,23 @@ export function ChapterGroundingCollapse({
                 </span>
               </div>
 
-              <div className="optical-grid relative mt-3 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)]/70">
-                <svg
-                  viewBox="0 0 320 260"
-                  className="h-auto w-full select-none"
-                  role="img"
-                  aria-label="3D-projected semantic manifold collapsing into a 1D line or blooming into full rank"
-                >
-                  {/* Reference concentric calibration rings */}
-                  <circle
-                    cx={160}
-                    cy={130}
-                    r={94}
-                    fill="none"
-                    stroke="var(--line)"
-                    strokeDasharray="3 4"
-                  />
-                  <ellipse
-                    cx={160}
-                    cy={130}
-                    rx={94}
-                    ry={34}
-                    fill="none"
-                    stroke="var(--line)"
-                    opacity={0.7}
-                  />
-                  {/* Principal axis line σ1 */}
-                  <line
-                    x1={66}
-                    y1={194}
-                    x2={254}
-                    y2={66}
-                    stroke={stageAccent}
-                    strokeWidth={visualRegime === "fail" ? 2 : 1}
-                    strokeDasharray={visualRegime === "fail" ? undefined : "4 4"}
-                    opacity={visualRegime === "fail" ? 0.78 : 0.32}
-                  />
-                  <text
-                    x={258}
-                    y={64}
-                    fill={stageAccent}
-                    className="font-mono text-[9.5px] font-bold"
-                  >
-                    σ₁
-                  </text>
-
-                  {/* Animated 56 semantic points collapsing onto σ1 or blooming into sphere */}
-                  {SPHERE_POINTS.map((pt) => {
-                    // Collapsed coordinates lie tightly along the principal diagonal
-                    const colX = 160 + pt.axisProj * 92;
-                    const colY = 130 - pt.axisProj * 62;
-                    // Full-rank spherical coordinates
-                    const fullX = 160 + pt.x * 84 + pt.z * 20;
-                    const fullY = 130 + pt.y * 78 - pt.z * 16;
-
-                    const cx = round2(colX + (fullX - colX) * spreadFactor);
-                    const cy = round2(colY + (fullY - colY) * spreadFactor);
-                    const depthOpacity = round3(0.35 + ((pt.z + 1) / 2) * 0.65);
-                    const r = round2(2.6 + ((pt.z + 1) / 2) * 2.4);
-
-                    return (
-                      <motion.circle
-                        key={pt.id}
-                        initial={false}
-                        animate={{ cx, cy, r }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 150,
-                          damping: 20,
-                          mass: 0.8,
-                        }}
-                        fill={stageAccent}
-                        fillOpacity={depthOpacity}
-                      />
-                    );
-                  })}
-                </svg>
+              <div className="relative mx-auto mt-2 aspect-[5/4] w-full max-w-[460px]">
+                <Manifold3DCanvas
+                  spreadFactor={spreadFactor}
+                  visualRegime={visualRegime}
+                />
               </div>
 
-              {/* Continuous Collapse ↔ Bloom Scrubber */}
-              <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--well)]/45 px-3.5 py-2.5">
-                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px]">
-                  <span className="uppercase tracking-[0.12em] text-[var(--ink-3)]">
+              {/* Continuous Entropy Scrubber (borderless calibrated track) */}
+              <div className="mt-4">
+                <div className="mb-2 flex items-center justify-between font-mono text-[10px]">
+                  <span className="uppercase tracking-[0.16em] text-[var(--ink-3)]">
                     Manifold Entropy Scrubber
                   </span>
-                  <span className="tabular-nums font-semibold" style={{ color: stageAccent }}>
+                  <span
+                    className="tabular-nums font-semibold"
+                    style={{ color: stageAccent }}
+                  >
                     eRank {effectiveErank.toFixed(1)}%
                   </span>
                 </div>
@@ -568,66 +584,71 @@ export function ChapterGroundingCollapse({
                   step={0.02}
                   value={round2(spreadFactor)}
                   aria-label="Scrub manifold collapse to full-rank bloom"
-                  onChange={(e) => setScrubOverride(parseFloat(e.target.value))}
+                  onChange={(e) => {
+                    userTookControlRef.current = true;
+                    setScrubOverride(parseFloat(e.target.value));
+                  }}
                   className="precision-slider w-full"
                 />
-                <div className="mt-1 flex justify-between font-mono text-[9.5px] text-[var(--ink-3)]">
+                <div className="mt-1.5 flex justify-between font-mono text-[9.5px] text-[var(--ink-3)]">
                   <span>9.2% (1D Spike)</span>
+                  <span>19.9% (6L)</span>
                   <span>70.9% (Full-Rank Bloom)</span>
                 </div>
               </div>
 
-              {/* 3 compact KPI readouts */}
-              <div className="mt-3 grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--well)]/45 font-mono">
-                <div className="p-3">
-                  <div className="text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+              {/* Giant Monumental Live KPI Trio (Zero box walls) */}
+              <div className="mt-7 grid grid-cols-3 gap-4 border-t border-[var(--line)] pt-5">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     eRank
                   </div>
                   <NumberTicker
                     value={effectiveErank}
                     decimals={1}
                     suffix="%"
-                    className="mt-1 block text-lg font-bold"
+                    className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
                 </div>
-                <div className="p-3">
-                  <div className="text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     CKNNA@10
                   </div>
                   <NumberTicker
                     value={effectiveCknna}
                     decimals={3}
-                    className="mt-1 block text-lg font-bold"
+                    className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
                 </div>
-                <div className="p-3">
-                  <div className="text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     Chunk Corr
                   </div>
                   <NumberTicker
                     value={effectiveCorr}
                     decimals={3}
                     prefix={effectiveCorr > 0 ? "+" : ""}
-                    className="mt-1 block text-lg font-bold"
+                    className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
                 </div>
               </div>
             </div>
 
-            {/* RIGHT 7 COLS: 28-Dimension Singular-Value Spectrum + Autopsy Diagnosis */}
-            <div className="flex flex-col justify-between p-5 sm:p-7 lg:col-span-7">
+            {/* RIGHT 7 COLS: 28-Dimension Singular-Value Oscilloscope + Autopsy Thesis */}
+            <div className="flex flex-col justify-between lg:col-span-7 lg:border-l lg:border-[var(--line)] lg:pl-12">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-mono text-[10px] tracking-[0.14em] text-[var(--ink-3)]">
-                      NORMALIZED SINGULAR-VALUE SPECTRUM (<span className="normal-case">σ₁ → σ₂₈</span>)
+                    <div className="font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
+                      NORMALIZED SINGULAR-VALUE SPECTRUM (
+                      <span className="normal-case">σ₁ → σ₂₈</span>)
                     </div>
-                    <h3 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                    <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
                       {activeHeadline}
                     </h3>
                   </div>
                   <span
-                    className="rounded-lg px-2.5 py-1 font-mono text-xs font-bold tabular-nums"
+                    className="rounded-full px-3.5 py-1 font-mono text-xs font-semibold tabular-nums"
                     style={{
                       color: stageAccent,
                       backgroundColor:
@@ -642,16 +663,16 @@ export function ChapterGroundingCollapse({
                   </span>
                 </div>
 
-                {/* Custom SVG Animated Spectrum Bars + Healthy Envelope */}
-                <div className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--bg)]/65 p-4">
+                {/* Open-Air Vector Spectrum Oscilloscope */}
+                <div className="mt-6 border-y border-[var(--line)] py-5">
                   <svg
-                    viewBox="0 0 560 185"
+                    viewBox="0 0 560 190"
                     className="h-auto w-full overflow-visible"
                     role="img"
                     aria-label="Singular value spectrum across top 28 representation dimensions"
                   >
                     {[0, 0.5, 1.0].map((v) => {
-                      const y = 152 - v * 134;
+                      const y = 156 - v * 138;
                       return (
                         <g key={v}>
                           <line
@@ -660,7 +681,7 @@ export function ChapterGroundingCollapse({
                             x2={550}
                             y2={y}
                             stroke="var(--line)"
-                            strokeDasharray={v === 0 ? undefined : "2 4"}
+                            strokeDasharray={v === 0 ? undefined : "2 5"}
                           />
                           <text
                             x={20}
@@ -680,7 +701,7 @@ export function ChapterGroundingCollapse({
                       d={spectrumBars
                         .map((b, i) => {
                           const x = 36 + i * 18.4;
-                          const y = 152 - b.healthy * 134;
+                          const y = 156 - b.healthy * 138;
                           return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
                         })
                         .join(" ")}
@@ -688,29 +709,28 @@ export function ChapterGroundingCollapse({
                       stroke="var(--ink-3)"
                       strokeWidth={1.3}
                       strokeDasharray="4 4"
-                      opacity={0.7}
+                      opacity={0.75}
                     />
 
-                    {/* Active stage singular-value bars */}
+                    {/* Active stage singular-value bars (native SVG attrs + smooth CSS transition — zero double-y transform offset) */}
                     {spectrumBars.map((b, i) => {
                       const x = round2(30 + i * 18.4);
-                      const barH = round2(Math.max(2, b.active * 134));
-                      const y = round2(152 - barH);
+                      const barH = round2(Math.max(2, b.active * 138));
+                      const y = round2(156 - barH);
                       return (
                         <g key={b.rank}>
-                          <motion.rect
-                            initial={false}
-                            animate={{ y, height: barH }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 200,
-                              damping: 24,
-                            }}
+                          <rect
                             x={x}
+                            y={y}
                             width={11.5}
+                            height={barH}
                             rx={3}
                             fill={stageAccent}
-                            fillOpacity={i === 0 ? 0.95 : 0.72}
+                            fillOpacity={i === 0 ? 0.96 : 0.74}
+                            style={{
+                              transition:
+                                "y 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1), fill 220ms ease",
+                            }}
                           />
                           {(b.rank === 1 ||
                             b.rank === 7 ||
@@ -719,7 +739,7 @@ export function ChapterGroundingCollapse({
                             b.rank === 28) && (
                             <text
                               x={round2(x + 5.75)}
-                              y={170}
+                              y={175}
                               textAnchor="middle"
                               fill="var(--ink-3)"
                               className="font-mono text-[9.5px]"
@@ -731,9 +751,9 @@ export function ChapterGroundingCollapse({
                       );
                     })}
                   </svg>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-3)]">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-3)]">
                     <span>Dashed line: Cured 70.9% eRank target entropy</span>
-                    <span>
+                    <span className="text-[var(--ink-2)]">
                       {visualRegime === "fail"
                         ? "99.5% of representation variance collapsed into σ₁"
                         : visualRegime === "warn"
@@ -744,33 +764,41 @@ export function ChapterGroundingCollapse({
                 </div>
               </div>
 
-              <div className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--well)]/50 p-4 text-xs leading-relaxed text-[var(--ink-2)]">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
-                  Autopsy Note ·{" "}
+              <div
+                className="mt-6 border-l-2 py-1 pl-4 text-sm leading-relaxed text-[var(--ink-2)]"
+                style={{ borderColor: stageAccent }}
+              >
+                <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ink)]">
+                  Autopsy Note —{" "}
                 </span>
                 {activeDetail}
               </div>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* HERO INTERACTIVE STAGE 2B: Visual CKNNA@10 Neighborhood Alignment Diagram */}
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-          <div className="flex flex-col gap-4 border-b border-[var(--line)] p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+      {/* STAGE 2B + 2C: OPEN-AIR CROSS-MODAL ALIGNMENT HARP + BENCHMARK SHOOTOUT */}
+      <div className="mx-auto max-w-[1380px] px-5 py-16 sm:px-8 sm:py-24">
+        {/* Stage 2B: Cross-Modal Vision <-> Text Alignment Harp */}
+        <div>
+          <div className="flex flex-col gap-5 pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <Eye className="h-3.5 w-3.5 text-[var(--verified)]" />
                 <span>GEOMETRIC INTUITION · WHAT CKNNA@10 MEASURES</span>
               </div>
-              <h3 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                Cross-Modal Neighborhood Alignment (DINOv2 Vision ↔ Text Space)
+              <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
+                Cross-Modal Neighborhood Alignment Harp
               </h3>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--ink-2)]">
-                CKNNA@10 tests whether two sentences that sit near each other in a text-only encoder also correspond to images that sit near each other in frozen DINOv2. Toggle the encoder to watch alignment chords lock or snap.
+              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--ink-2)]">
+                CKNNA@10 tests whether sentences near each other in a text-only
+                encoder also map to images near each other in frozen DINOv2.
+                Switch encoders to watch cross-modal chords lock or snap.
               </p>
             </div>
 
-            <div className="inline-flex shrink-0 self-start rounded-xl border border-[var(--line)] bg-[var(--well)] p-1 lg:self-center">
+            <div className="inline-flex shrink-0 flex-wrap self-start rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1 lg:self-end">
               {(
                 [
                   "jepa_v6_8l_fixed",
@@ -784,7 +812,7 @@ export function ChapterGroundingCollapse({
                     key={k}
                     type="button"
                     onClick={() => setCompareModel(k)}
-                    className={`rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold transition ${
+                    className={`rounded-full px-3.5 py-1.5 font-mono text-[11px] font-semibold transition ${
                       active
                         ? "bg-[var(--ink)] text-[var(--bg)]"
                         : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -797,257 +825,252 @@ export function ChapterGroundingCollapse({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 items-center gap-6 p-5 sm:p-7 lg:grid-cols-12">
-            {/* Bipartite Cross-Modal Chord SVG */}
-            <div className="lg:col-span-8">
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/65 p-3 sm:p-4">
-                <svg
-                  viewBox="0 0 680 300"
-                  className="h-auto w-full select-none"
-                  role="img"
-                  aria-label="Cross-modal nearest-neighbor chord diagram between DINOv2 vision and text encoder"
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+            {/* Bipartite Cross-Modal Chord SVG (open directly on canvas) */}
+            <div className="border-y border-[var(--line)] py-4 lg:col-span-8">
+              <svg
+                viewBox="0 0 680 302"
+                className="h-auto w-full select-none"
+                role="img"
+                aria-label="Cross-modal nearest-neighbor chord diagram between DINOv2 vision and text encoder"
+              >
+                <text
+                  x={18}
+                  y={18}
+                  fill="var(--ink-3)"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
                 >
-                  {/* Column headers */}
-                  <text
-                    x={20}
-                    y={18}
-                    fill="var(--ink-3)"
-                    className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
-                  >
-                    Frozen DINOv2-base Top-10 Vision Neighbors
-                  </text>
-                  <text
-                    x={660}
-                    y={18}
-                    textAnchor="end"
-                    fill={alignData.tone}
-                    className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
-                  >
-                    {alignData.short} Caption Neighbors
-                  </text>
+                  Frozen DINOv2-base Top-10 Vision Neighbors
+                </text>
+                <text
+                  x={662}
+                  y={18}
+                  textAnchor="end"
+                  fill={alignData.tone}
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                >
+                  {alignData.short} Caption Neighbors
+                </text>
 
-                  {/* 1-to-1 Bijective Cross-Modal Chords */}
-                  {NEIGHBOR_CONCEPTS.map((concept, idx) => {
-                    const yLeft = 40 + idx * 25.5;
-                    const matched = chordMapping.matchedSet.has(idx);
-                    const targetIdx = chordMapping.targetByLeft.get(idx) ?? idx;
-                    const yRight = 40 + targetIdx * 25.5;
-                    const isHover = hoveredNeighbor === idx;
-                    const anyHovered = hoveredNeighbor !== null;
+                {/* Exact 1-to-1 Bijective Cross-Modal Chords */}
+                {NEIGHBOR_CONCEPTS.map((concept, idx) => {
+                  const yLeft = 40 + idx * 25.5;
+                  const matched = chordMapping.matchedSet.has(idx);
+                  const targetIdx = chordMapping.targetByLeft.get(idx) ?? idx;
+                  const yRight = 40 + targetIdx * 25.5;
+                  const isHover = hoveredNeighbor === idx;
+                  const anyHovered = hoveredNeighbor !== null;
 
-                    return (
-                      <motion.path
-                        key={`chord-${concept}`}
-                        initial={false}
-                        animate={{
-                          d: `M 218 ${yLeft} C 330 ${yLeft}, 350 ${yRight}, 462 ${yRight}`,
-                          opacity: isHover
-                            ? 1
-                            : anyHovered
-                            ? 0.14
-                            : matched
-                            ? 0.82
-                            : 0.34,
-                        }}
-                        transition={{ duration: 0.35 }}
-                        fill="none"
-                        stroke={matched ? alignData.tone : "var(--ink-3)"}
-                        strokeWidth={isHover ? 2.8 : matched ? 1.9 : 1.15}
-                        strokeDasharray={matched ? undefined : "4 4"}
-                      />
-                    );
-                  })}
+                  return (
+                    <motion.path
+                      key={`chord-${concept}`}
+                      initial={false}
+                      animate={{
+                        d: `M 218 ${yLeft} C 330 ${yLeft}, 350 ${yRight}, 462 ${yRight}`,
+                        opacity: isHover
+                          ? 1
+                          : anyHovered
+                          ? 0.14
+                          : matched
+                          ? 0.85
+                          : 0.34,
+                      }}
+                      transition={{ duration: 0.35 }}
+                      fill="none"
+                      stroke={matched ? alignData.tone : "var(--ink-3)"}
+                      strokeWidth={isHover ? 2.9 : matched ? 2.0 : 1.15}
+                      strokeDasharray={matched ? undefined : "4 4"}
+                    />
+                  );
+                })}
 
-                  {/* Left Vision Nodes & Right Text Nodes */}
-                  {NEIGHBOR_CONCEPTS.map((concept, idx) => {
-                    const y = 40 + idx * 25.5;
-                    const leftMatched = chordMapping.matchedSet.has(idx);
-                    const isLeftHover = hoveredNeighbor === idx;
-                    const hoveredTargetIdx =
-                      hoveredNeighbor !== null
-                        ? chordMapping.targetByLeft.get(hoveredNeighbor)
-                        : null;
-                    const isRightTargetHover = hoveredTargetIdx === idx;
-                    const rightMatched = chordMapping.matchedSet.has(idx);
-                    const rightSourceLeft = chordMapping.leftByRight.get(idx) ?? idx;
+                {/* Left Vision Nodes & Right Text Nodes */}
+                {NEIGHBOR_CONCEPTS.map((concept, idx) => {
+                  const y = 40 + idx * 25.5;
+                  const leftMatched = chordMapping.matchedSet.has(idx);
+                  const isLeftHover = hoveredNeighbor === idx;
+                  const hoveredTargetIdx =
+                    hoveredNeighbor !== null
+                      ? chordMapping.targetByLeft.get(hoveredNeighbor)
+                      : null;
+                  const isRightTargetHover = hoveredTargetIdx === idx;
+                  const rightMatched = chordMapping.matchedSet.has(idx);
+                  const rightSourceLeft = chordMapping.leftByRight.get(idx) ?? idx;
 
-                    return (
-                      <g key={`nodes-${concept}`}>
-                        {/* Left vision node (interactive hover & keyboard focus) */}
-                        <g
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`Vision neighbor ${idx + 1}: ${concept} — ${leftMatched ? "matched" : "drifted"}`}
-                          onMouseEnter={() => setHoveredNeighbor(idx)}
-                          onMouseLeave={() => setHoveredNeighbor(null)}
-                          onFocus={() => setHoveredNeighbor(idx)}
-                          onBlur={() => setHoveredNeighbor(null)}
-                          onClick={() =>
-                            setHoveredNeighbor((prev) => (prev === idx ? null : idx))
+                  return (
+                    <g key={`nodes-${concept}`}>
+                      <g
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Vision neighbor ${idx + 1}: ${concept} — ${leftMatched ? "matched" : "drifted"}`}
+                        onMouseEnter={() => setHoveredNeighbor(idx)}
+                        onMouseLeave={() => setHoveredNeighbor(null)}
+                        onFocus={() => setHoveredNeighbor(idx)}
+                        onBlur={() => setHoveredNeighbor(null)}
+                        onClick={() =>
+                          setHoveredNeighbor((prev) => (prev === idx ? null : idx))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setHoveredNeighbor((prev) =>
+                              prev === idx ? null : idx
+                            );
                           }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              setHoveredNeighbor((prev) =>
-                                prev === idx ? null : idx
-                              );
-                            }
-                          }}
-                          className="cursor-pointer outline-none"
+                        }}
+                        className="cursor-pointer outline-none"
+                      >
+                        <rect
+                          x={16}
+                          y={y - 10}
+                          width={198}
+                          height={20}
+                          rx={10}
+                          fill={isLeftHover ? "var(--well-deep)" : "var(--well)"}
+                          stroke={
+                            isLeftHover
+                              ? "var(--ink)"
+                              : leftMatched
+                              ? alignData.tone
+                              : "var(--line)"
+                          }
+                          strokeOpacity={isLeftHover ? 1 : leftMatched ? 0.55 : 1}
+                        />
+                        <text
+                          x={28}
+                          y={y + 3.5}
+                          fill="var(--ink)"
+                          className="font-mono text-[10px]"
                         >
-                          <rect
-                            x={16}
-                            y={y - 10}
-                            width={198}
-                            height={20}
-                            rx={5}
-                            fill={isLeftHover ? "var(--well-deep)" : "var(--well)"}
-                            stroke={
-                              isLeftHover
-                                ? "var(--ink)"
-                                : leftMatched
-                                ? alignData.tone
-                                : "var(--line)"
-                            }
-                            strokeOpacity={isLeftHover ? 1 : leftMatched ? 0.55 : 1}
-                          />
-                          <text
-                            x={26}
-                            y={y + 3.5}
-                            fill="var(--ink)"
-                            className="font-mono text-[10px]"
-                          >
-                            v{idx + 1} · {concept}
-                          </text>
-                          <circle
-                            cx={218}
-                            cy={y}
-                            r={isLeftHover ? 4.5 : 3.5}
-                            fill={leftMatched ? alignData.tone : "var(--ink-3)"}
-                          />
-                        </g>
-
-                        {/* Right text node (interactive hover links back to its source vision node) */}
-                        <g
-                          onMouseEnter={() => setHoveredNeighbor(rightSourceLeft)}
-                          onMouseLeave={() => setHoveredNeighbor(null)}
-                          className="cursor-pointer"
-                        >
-                          <rect
-                            x={466}
-                            y={y - 10}
-                            width={198}
-                            height={20}
-                            rx={5}
-                            fill={
-                              isRightTargetHover ? "var(--well-deep)" : "var(--well)"
-                            }
-                            stroke={
-                              isRightTargetHover
-                                ? "var(--ink)"
-                                : rightMatched
-                                ? alignData.tone
-                                : "var(--line)"
-                            }
-                            strokeOpacity={
-                              isRightTargetHover ? 1 : rightMatched ? 0.55 : 1
-                            }
-                          />
-                          <text
-                            x={476}
-                            y={y + 3.5}
-                            fill={
-                              rightMatched || isRightTargetHover
-                                ? "var(--ink)"
-                                : "var(--ink-3)"
-                            }
-                            className="font-mono text-[10px]"
-                          >
-                            {rightMatched
-                              ? `t${idx + 1} · ${concept}`
-                              : `t${idx + 1} · ${DRIFT_CONCEPTS[idx]}`}
-                          </text>
-                          <circle
-                            cx={462}
-                            cy={y}
-                            r={isRightTargetHover ? 4.5 : 3.5}
-                            fill={rightMatched ? alignData.tone : "var(--ink-3)"}
-                          />
-                        </g>
+                          v{idx + 1} · {concept}
+                        </text>
+                        <circle
+                          cx={218}
+                          cy={y}
+                          r={isLeftHover ? 4.5 : 3.5}
+                          fill={leftMatched ? alignData.tone : "var(--ink-3)"}
+                        />
                       </g>
-                    );
-                  })}
-                </svg>
-              </div>
+
+                      <g
+                        onMouseEnter={() => setHoveredNeighbor(rightSourceLeft)}
+                        onMouseLeave={() => setHoveredNeighbor(null)}
+                        className="cursor-pointer"
+                      >
+                        <rect
+                          x={466}
+                          y={y - 10}
+                          width={198}
+                          height={20}
+                          rx={10}
+                          fill={
+                            isRightTargetHover ? "var(--well-deep)" : "var(--well)"
+                          }
+                          stroke={
+                            isRightTargetHover
+                              ? "var(--ink)"
+                              : rightMatched
+                              ? alignData.tone
+                              : "var(--line)"
+                          }
+                          strokeOpacity={
+                            isRightTargetHover ? 1 : rightMatched ? 0.55 : 1
+                          }
+                        />
+                        <text
+                          x={478}
+                          y={y + 3.5}
+                          fill={
+                            rightMatched || isRightTargetHover
+                              ? "var(--ink)"
+                              : "var(--ink-3)"
+                          }
+                          className="font-mono text-[10px]"
+                        >
+                          {rightMatched
+                            ? `t${idx + 1} · ${concept}`
+                            : `t${idx + 1} · ${DRIFT_CONCEPTS[idx]}`}
+                        </text>
+                        <circle
+                          cx={462}
+                          cy={y}
+                          r={isRightTargetHover ? 4.5 : 3.5}
+                          fill={rightMatched ? alignData.tone : "var(--ink-3)"}
+                        />
+                      </g>
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
 
-            {/* Right readout summary */}
-            <div className="space-y-4 lg:col-span-4">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+            {/* Open Readout Summary */}
+            <div className="space-y-5 lg:col-span-4 lg:pl-4">
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
                 Selected Text Encoder
               </div>
-              <div className="text-base font-semibold text-[var(--ink)]">
+              <div className="font-sans text-lg font-semibold tracking-[-0.015em] text-[var(--ink)]">
                 {alignData.label}
               </div>
-              <p className="text-xs leading-relaxed text-[var(--ink-2)]">
+              <p className="text-sm leading-relaxed text-[var(--ink-2)]">
                 {alignData.caption}
               </p>
 
-              <div className="grid grid-cols-2 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--well)]/50 font-mono">
-                <div className="p-3.5">
-                  <div className="text-[10px] uppercase text-[var(--ink-3)]">
+              <div className="grid grid-cols-2 gap-6 border-y border-[var(--line)] py-5">
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     CKNNA@10
                   </div>
                   <div
-                    className="mt-1 text-2xl font-bold tabular-nums"
+                    className="mt-1 font-editorial text-4xl leading-none tabular-nums"
                     style={{ color: alignData.tone }}
                   >
                     {alignData.cknna.toFixed(3)}
                   </div>
                 </div>
-                <div className="p-3.5">
-                  <div className="text-[10px] uppercase text-[var(--ink-3)]">
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                     mKNN@10
                   </div>
-                  <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">
+                  <div className="mt-1 font-editorial text-4xl leading-none tabular-nums text-[var(--ink)]">
                     {alignData.mknn.toFixed(3)}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-3)]">
-                <Cpu className="h-3.5 w-3.5 text-[var(--telemetry)]" />
+                <Cpu className="h-3.5 w-3.5 shrink-0 text-[var(--telemetry)]" />
                 <span>
-                  Hover any visual concept on the left to trace its cross-modal chord.
+                  Hover or focus any visual concept to trace its exact chord.
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* TELEMETRY SHOOTOUT + FEW-SHOT SCALING (Real PostgreSQL representation_runs) */}
-        <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Multi-Metric PostgreSQL Benchmark Shootout */}
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7 lg:col-span-7">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Stage 2C: Open-Air FLOP-Matched Shootout + Few-Shot Scaling */}
+        <div className="mt-20 grid grid-cols-1 gap-14 border-t border-[var(--line)] pt-14 lg:grid-cols-12">
+          {/* LEFT 7 COLS: Multi-Metric PostgreSQL Benchmark Shootout */}
+          <div className="lg:col-span-7">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                   POSTGRESQL TELEMETRY · 6 VERIFIED RUNS
                 </div>
-                <h3 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
                   FLOP-Matched DINOv2 Alignment Shootout
                 </h3>
-                <p className="mt-1 text-xs text-[var(--ink-2)]">
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">
                   {METRIC_META[metric].desc}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1 rounded-xl border border-[var(--line)] bg-[var(--well)] p-1">
+              <div className="flex flex-wrap gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-1">
                 {(Object.keys(METRIC_META) as AlignmentMetric[]).map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setMetric(m)}
-                    className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                    className={`rounded-full px-3 py-1 font-mono text-[10.5px] font-semibold transition ${
                       metric === m
                         ? "bg-[var(--ink)] text-[var(--bg)]"
                         : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -1059,16 +1082,15 @@ export function ChapterGroundingCollapse({
               </div>
             </div>
 
-            {/* Architectural Horizontal Bars */}
-            <div className="mt-6 space-y-4">
+            <div className="mt-8 space-y-5">
               {sortedRuns.map((run) => {
                 const val = Number(run[metric] ?? 0);
                 const pct = Math.min(100, (val / METRIC_META[metric].max) * 100);
                 const barColor = barColorForFamily(run.model_family);
                 return (
-                  <div key={run.id} className="space-y-1.5">
+                  <div key={run.id} className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <span
                           className="h-2 w-2 rounded-full"
                           style={{ backgroundColor: barColor }}
@@ -1082,11 +1104,11 @@ export function ChapterGroundingCollapse({
                           </span>
                         )}
                       </div>
-                      <span className="font-mono text-xs font-bold tabular-nums text-[var(--ink)]">
+                      <span className="font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
                         {val.toFixed(4)}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--well)]">
+                    <div className="h-[4px] w-full overflow-hidden rounded-full bg-[var(--well)]">
                       <motion.div
                         initial={false}
                         animate={{ width: `${Math.max(2, pct)}%` }}
@@ -1101,25 +1123,26 @@ export function ChapterGroundingCollapse({
             </div>
           </div>
 
-          {/* Few-Shot Cross-Modal Retrieval Curves (k = 10 -> 500) */}
-          <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7 lg:col-span-5">
+          {/* RIGHT 5 COLS: Few-Shot Cross-Modal Retrieval Curves */}
+          <div className="flex flex-col justify-between lg:col-span-5 lg:border-l lg:border-[var(--line)] lg:pl-12">
             <div>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
-                    FEW-SHOT SCALING · <span className="normal-case">k</span> = 10 → 500
+                  <div className="font-mono text-[10px] tracking-[0.18em] text-[var(--ink-3)]">
+                    FEW-SHOT SCALING · <span className="normal-case">k</span> =
+                    10 → 500
                   </div>
-                  <h3 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                  <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
                     Image → Text Retrieval (R@5)
                   </h3>
                 </div>
-                <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--well)] p-0.5">
+                <div className="inline-flex rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-0.5">
                   {(["ridge", "procrustes"] as const).map((p) => (
                     <button
                       key={p}
                       type="button"
                       onClick={() => setProjType(p)}
-                      className={`rounded-md px-2.5 py-1 font-mono text-[10px] font-semibold capitalize transition ${
+                      className={`rounded-full px-3 py-1 font-mono text-[10px] font-semibold capitalize transition ${
                         projType === p
                           ? "bg-[var(--ink)] text-[var(--bg)]"
                           : "text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -1131,10 +1154,9 @@ export function ChapterGroundingCollapse({
                 </div>
               </div>
 
-              {/* Custom Vector Line Chart */}
               <svg
                 viewBox="0 0 380 215"
-                className="mt-4 h-auto w-full overflow-visible"
+                className="mt-5 h-auto w-full overflow-visible"
                 role="img"
                 aria-label="Few-shot cross-modal retrieval Image-to-Text Recall at 5 across k equals 10 to 500"
               >
@@ -1148,7 +1170,7 @@ export function ChapterGroundingCollapse({
                         x2={364}
                         y2={y}
                         stroke="var(--line)"
-                        strokeDasharray={v === 0 ? undefined : "2 4"}
+                        strokeDasharray={v === 0 ? undefined : "2 5"}
                       />
                       <text
                         x={28}
@@ -1163,7 +1185,6 @@ export function ChapterGroundingCollapse({
                   );
                 })}
 
-                {/* X-axis k ticks */}
                 {fewShotSeries.ks.map((k, idx) => {
                   const x = 58 + idx * 96;
                   const isSelectedK = activeK === k;
@@ -1205,7 +1226,6 @@ export function ChapterGroundingCollapse({
                   );
                 })}
 
-                {/* Lines */}
                 {fewShotSeries.lines.map((line) => {
                   const d = line.points
                     .map((pt, i) => {
@@ -1231,10 +1251,10 @@ export function ChapterGroundingCollapse({
                             key={`${line.id}-${pt.k}`}
                             cx={x}
                             cy={y}
-                            r={activeK === pt.k ? 4.8 : 3.2}
+                            r={activeK === pt.k ? 5 : 3.4}
                             fill={line.color}
-                            stroke="var(--surface)"
-                            strokeWidth={1.5}
+                            stroke="var(--bg)"
+                            strokeWidth={1.6}
                             onClick={() => setActiveK(pt.k)}
                             className="cursor-pointer"
                           />
@@ -1246,15 +1266,16 @@ export function ChapterGroundingCollapse({
               </svg>
             </div>
 
-            {/* Selected k slice breakdown with Median Rank */}
-            <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--well)]/50 p-3.5">
+            {/* Selected k slice breakdown (open hairline block) */}
+            <div className="mt-5 border-t border-[var(--line)] pt-4">
               <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                 <span>
-                  Slice Readout @ <span className="normal-case">{activeK}</span> ({projType})
+                  Slice Readout @ <span className="normal-case">{activeK}</span>{" "}
+                  ({projType})
                 </span>
                 <span>R@5 · Med Rank</span>
               </div>
-              <div className="mt-2 space-y-1.5 font-mono text-[11px]">
+              <div className="mt-3 space-y-2 font-mono text-[11px]">
                 {fewShotSeries.lines.map((line) => {
                   const pt = line.points.find((p) => p.k === activeK);
                   return (

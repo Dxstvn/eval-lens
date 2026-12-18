@@ -307,7 +307,7 @@ export function CommandPalette({
 
             <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--well)]/45 px-4 py-2 font-mono text-[10px] text-[var(--ink-3)]">
               <span>↑↓ Navigate · ↵ Execute</span>
-              <span>EvalLens Command Center</span>
+              <span className="font-architect uppercase tracking-[0.14em]">EvalLens Command Center</span>
             </div>
           </motion.div>
         </div>

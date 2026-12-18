@@ -1,16 +1,22 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { MotionConfig, motion, useScroll, useSpring } from "framer-motion";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MotionConfig, motion } from "framer-motion";
 import {
   Activity,
   ArrowDown,
   ArrowUpRight,
   Command,
   Moon,
+  Move3d,
   Sun,
 } from "lucide-react";
+import { getGsap, prefersReducedMotion } from "@/lib/gsap-setup";
 import { TraceProvider, useTrace } from "@/lib/traced-fetch";
+import {
+  HeroOpticalCanvas,
+  type HeroGeometryMode,
+} from "@/components/hero-optical-canvas";
 import { NetworkTraceDrawer } from "@/components/network-trace-drawer";
 import { CommandPalette } from "@/components/command-palette";
 import { ChapterShortcutMirage } from "@/components/chapters/chapter-shortcut-mirage";
@@ -28,12 +34,42 @@ import type {
 } from "@/lib/types";
 
 const CHAPTERS = [
-  { id: "prologue", num: "00", label: "Overview" },
-  { id: "chapter-01", num: "01", label: "Shortcut Mirage" },
-  { id: "chapter-02", num: "02", label: "Grounding & Collapse" },
-  { id: "chapter-03", num: "03", label: "Risk & Retrieval" },
-  { id: "chapter-04", num: "04", label: "Live Stack" },
+  { id: "prologue", num: "00", label: "Prologue" },
+  { id: "chapter-01", num: "01", label: "Mirage" },
+  { id: "chapter-02", num: "02", label: "Manifold" },
+  { id: "chapter-03", num: "03", label: "Routing" },
+  { id: "chapter-04", num: "04", label: "Stack" },
 ] as const;
+
+const HERO_MODES: Array<{
+  id: HeroGeometryMode;
+  label: string;
+  metric: string;
+  tone: string;
+  caption: string;
+}> = [
+  {
+    id: "isotropic",
+    label: "70.9% Bloom",
+    metric: "eRank 70.9%",
+    tone: "var(--verified)",
+    caption: "Full-rank isotropic manifold · 0.536 CKNNA@10 vs DINOv2",
+  },
+  {
+    id: "collapsed",
+    label: "9.2% Collapse",
+    metric: "σ₁ = 99.5% var",
+    tone: "var(--signal)",
+    caption: "Silent 1D rank collapse · loss fell while geometry snapped",
+  },
+  {
+    id: "mirage",
+    label: "0.947 Mirage",
+    metric: "99.4% Identical FP",
+    tone: "var(--amber)",
+    caption: "Contradictions sit closer than paraphrases · inverted weights",
+  },
+];
 
 interface ShellProps {
   experiments: EvalExperiment[];
@@ -45,62 +81,31 @@ interface ShellProps {
   initialDbLatencyMs: number;
 }
 
-function OpticalApertureMark() {
+function OpticalApertureMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 28 28"
-      className="h-7 w-7 shrink-0"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 32 32" className={`shrink-0 ${className}`} aria-hidden="true">
       <circle
-        cx="14"
-        cy="14"
-        r="12"
+        cx="16"
+        cy="16"
+        r="13.5"
         fill="none"
         stroke="var(--line-strong)"
-        strokeWidth="1.25"
+        strokeWidth="1.15"
       />
       <circle
-        cx="14"
-        cy="14"
-        r="6.5"
+        cx="16"
+        cy="16"
+        r="7.5"
         fill="none"
         stroke="var(--ink)"
-        strokeWidth="1.25"
+        strokeWidth="1.15"
+        strokeDasharray="3 2.5"
       />
-      <line
-        x1="14"
-        y1="2"
-        x2="14"
-        y2="6"
-        stroke="var(--ink-3)"
-        strokeWidth="1.1"
-      />
-      <line
-        x1="14"
-        y1="22"
-        x2="14"
-        y2="26"
-        stroke="var(--ink-3)"
-        strokeWidth="1.1"
-      />
-      <line
-        x1="2"
-        y1="14"
-        x2="6"
-        y2="14"
-        stroke="var(--ink-3)"
-        strokeWidth="1.1"
-      />
-      <line
-        x1="22"
-        y1="14"
-        x2="26"
-        y2="14"
-        stroke="var(--ink-3)"
-        strokeWidth="1.1"
-      />
-      <circle cx="14" cy="14" r="2.2" fill="var(--signal)" />
+      <line x1="16" y1="1.5" x2="16" y2="6.5" stroke="var(--ink-3)" strokeWidth="1.1" />
+      <line x1="16" y1="25.5" x2="16" y2="30.5" stroke="var(--ink-3)" strokeWidth="1.1" />
+      <line x1="1.5" y1="16" x2="6.5" y2="16" stroke="var(--ink-3)" strokeWidth="1.1" />
+      <line x1="25.5" y1="16" x2="30.5" y2="16" stroke="var(--ink-3)" strokeWidth="1.1" />
+      <circle cx="16" cy="16" r="2.4" fill="var(--signal)" />
     </svg>
   );
 }
@@ -117,6 +122,12 @@ function EvalLensInner({
   const [dark, setDark] = useState<boolean>(true);
   const [activeSection, setActiveSection] = useState<string>("prologue");
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [heroMode, setHeroMode] = useState<HeroGeometryMode>("isotropic");
+  const [scrolled, setScrolled] = useState<boolean>(false);
+
+  const shellRef = useRef<HTMLDivElement>(null);
+  const apertureRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
 
   // Cross-chapter command-palette signals
   const [probeSignal, setProbeSignal] = useState<{
@@ -129,18 +140,9 @@ function EvalLensInner({
     nonce: number;
   } | null>(null);
 
-  // Continuous hairline reading progress
-  const { scrollYProgress } = useScroll();
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 220,
-    damping: 30,
-    restDelta: 0.001,
-  });
-
   // Hydrate theme from DOM class set by inline script
   useEffect(() => {
-    const isDark = document.documentElement.classList.contains("dark");
-    setDark(isDark);
+    setDark(document.documentElement.classList.contains("dark"));
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -171,28 +173,136 @@ function EvalLensInner({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [setDrawerOpen]);
 
-  // Scroll-spy via IntersectionObserver for quiet active chapter highlight
+  // Subtle floating masthead elevation on scroll
   useEffect(() => {
-    const ids = CHAPTERS.map((c) => c.id);
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
+    const onScroll = () => setScrolled(window.scrollY > 28);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target.id) {
-          setActiveSection(visible[0].target.id);
-        }
-      },
-      { rootMargin: "-22% 0px -58% 0px", threshold: [0.05, 0.2, 0.5] }
-    );
+  // GSAP Hero Entrance Choreography, Scroll Progress, Aperture Rotation & Active Chapter Spy
+  useEffect(() => {
+    const root = shellRef.current;
+    if (!root) return;
+    const { gsap, ScrollTrigger } = getGsap();
+    const reduced = prefersReducedMotion();
 
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    const ctx = gsap.context(() => {
+      // Continuous hairline progress bar driven by GSAP ScrollTrigger
+      if (progressBarRef.current) {
+        gsap.set(progressBarRef.current, { scaleX: 0, transformOrigin: "0% 50%" });
+        gsap.to(progressBarRef.current, {
+          scaleX: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: root,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.15,
+          },
+        });
+      }
+
+      // Precision optical aperture rotation scrubbed by page scroll
+      if (apertureRef.current && !reduced) {
+        gsap.to(apertureRef.current, {
+          rotation: 360,
+          ease: "none",
+          scrollTrigger: {
+            trigger: root,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.4,
+          },
+        });
+      }
+
+      // Active chapter detection via ScrollTrigger
+      CHAPTERS.forEach((ch) => {
+        const el = document.getElementById(ch.id);
+        if (!el) return;
+        ScrollTrigger.create({
+          trigger: el,
+          start: "top 44%",
+          end: "bottom 44%",
+          onEnter: () => setActiveSection(ch.id),
+          onEnterBack: () => setActiveSection(ch.id),
+        });
+      });
+
+      // Choreographed Hero Entrance Timeline (explicit fromTo + clearProps so zero elements ever stick invisible)
+      if (!reduced) {
+        const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+        tl.fromTo(
+          ".hero-eyebrow",
+          { y: 14, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.55, clearProps: "transform,opacity" }
+        )
+          .fromTo(
+            ".hero-line-inner",
+            { yPercent: 105, opacity: 0 },
+            {
+              yPercent: 0,
+              opacity: 1,
+              duration: 0.8,
+              stagger: 0.1,
+              clearProps: "transform,opacity",
+            },
+            "-=0.35"
+          )
+          .fromTo(
+            ".hero-sub-item",
+            { y: 16, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.6,
+              stagger: 0.08,
+              clearProps: "transform,opacity",
+            },
+            "-=0.45"
+          )
+          .fromTo(
+            ".hero-stage-canvas",
+            { scale: 0.95, opacity: 0 },
+            {
+              scale: 1,
+              opacity: 1,
+              duration: 0.85,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.65"
+          )
+          .fromTo(
+            ".hero-index-pillar",
+            { y: 18, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.6,
+              stagger: 0.08,
+              clearProps: "transform,opacity",
+            },
+            "-=0.5"
+          );
+
+        // Gentle vertical parallax drift on the hero 3D stage as you leave Prologue
+        gsap.to(".hero-stage-parallax", {
+          yPercent: -10,
+          ease: "none",
+          scrollTrigger: {
+            trigger: "#prologue",
+            start: "top top",
+            end: "bottom top",
+            scrub: true,
+          },
+        });
+      }
+    }, root);
+
+    return () => ctx.revert();
   }, []);
 
   const scrollTo = useCallback((sectionId: string) => {
@@ -203,326 +313,384 @@ function EvalLensInner({
   }, []);
 
   const latestTrace = traces[0];
+  const activeHeroModeMeta =
+    HERO_MODES.find((m) => m.id === heroMode) ?? HERO_MODES[0];
 
-  const heroSpecs = [
+  const heroPillars = [
     {
       chapter: "chapter-01",
-      index: "01 / SHORTCUT MIRAGE",
+      num: "01",
+      kicker: "SHORTCUT MIRAGE",
       metric: "0.947 → 0.316",
-      caption: "SONAR role-swap collapse once negative-weight cheat is blocked",
+      caption:
+        "SONAR role-swap collapse once negative-weight cheat is blocked",
       tone: "var(--signal)",
     },
     {
       chapter: "chapter-02",
-      index: "02 / ZERO-IMAGE GROUNDING",
+      num: "02",
+      kicker: "ZERO-IMAGE GROUNDING",
       metric: "0.536 vs 0.426",
-      caption: "Compact JEPA-style encoder vs. FLOP-matched Causal LLM (CKNNA@10)",
+      caption:
+        "Compact JEPA-style encoder vs. FLOP-matched Causal LLM (CKNNA@10)",
       tone: "var(--verified)",
     },
     {
       chapter: "chapter-02",
-      index: "02 / COLLAPSE AUTOPSY",
+      num: "02B",
+      kicker: "COLLAPSE AUTOPSY",
       metric: "9.2% → 70.9%",
-      caption: "Backbone effective rank restored after curing 99.5%-var 1D spike",
+      caption:
+        "Backbone effective rank restored after curing 99.5%-var 1D spike",
       tone: "var(--telemetry)",
     },
     {
       chapter: "chapter-03",
-      index: "03 / SAFETY & RETRIEVAL",
-      metric: "100% / 36 of 36",
-      caption: "Expected-utility action routing & zero-overlap hybrid binding",
+      num: "03",
+      kicker: "RISK & RETRIEVAL",
+      metric: "100% · 36/36",
+      caption:
+        "Expected-utility action routing & zero-overlap hybrid binding",
       tone: "var(--amber)",
     },
   ];
 
   return (
-    <div className="relative min-h-screen bg-[var(--bg)] text-[var(--ink)] transition-colors duration-200">
+    <div
+      ref={shellRef}
+      className="optical-grain relative min-h-screen bg-[var(--bg)] text-[var(--ink)] transition-colors duration-300"
+    >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--ink)] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:font-semibold focus:text-[var(--bg)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[var(--ink)] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:font-semibold focus:text-[var(--bg)]"
       >
         Skip to diagnostic chapters
       </a>
 
-      {/* Minimal Floating Top Instrument Bar */}
-      <header
-        className="sticky top-0 z-30 border-b border-[var(--line)] backdrop-blur-xl transition-colors duration-200"
-        style={{ backgroundColor: "var(--nav-bg)" }}
-      >
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-8">
-          {/* Identity */}
-          <button
-            type="button"
-            onClick={() => scrollTo("prologue")}
-            className="flex min-w-0 items-center gap-2.5 text-left"
-          >
-            <OpticalApertureMark />
-            <div className="min-w-0 leading-tight">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-[-0.02em] text-[var(--ink)]">
-                  EvalLens
+      {/* BESPOKE FLOATING EDITORIAL MASTHEAD */}
+      <header className="sticky top-0 z-30 transition-all duration-300">
+        <div
+          className={`transition-all duration-300 ${
+            scrolled
+              ? "border-b border-[var(--line)] backdrop-blur-2xl"
+              : "border-b border-transparent"
+          }`}
+          style={{
+            backgroundColor: scrolled ? "var(--nav-bg)" : "transparent",
+          }}
+        >
+          <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-4 sm:px-8">
+            {/* Editorial Serif Wordmark + Scroll-Rotating Aperture */}
+            <button
+              type="button"
+              onClick={() => scrollTo("prologue")}
+              className="group flex min-w-0 items-center gap-3 text-left"
+            >
+              <div ref={apertureRef} className="shrink-0">
+                <OpticalApertureMark className="h-7 w-7 transition-transform duration-300 group-hover:scale-105" />
+              </div>
+              <div className="flex min-w-0 items-baseline gap-2.5">
+                <span className="font-editorial text-[1.55rem] leading-none tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
+                  Eval<span className="italic text-[var(--signal)]">Lens</span>
                 </span>
-                <span className="hidden text-[var(--ink-3)] sm:inline">/</span>
-                <span className="hidden truncate text-xs font-medium text-[var(--ink-2)] sm:inline">
+                <span
+                  className="hidden h-3.5 w-px bg-[var(--line-strong)] sm:inline-block"
+                  aria-hidden="true"
+                />
+                <span className="font-architect hidden truncate text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-2)] sm:inline">
                   Dustin Jasmin
                 </span>
               </div>
-              <div className="hidden font-mono text-[10px] text-[var(--ink-3)] md:block">
-                ML Eval &amp; Representation Diagnostics
-              </div>
-            </div>
-          </button>
-
-          {/* Whisper-Quiet Scroll-Spy Chapter Rail (Desktop) */}
-          <nav
-            aria-label="Monograph Chapters"
-            className="hidden items-center gap-1 lg:flex"
-          >
-            {CHAPTERS.map((ch) => {
-              const active = activeSection === ch.id;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => scrollTo(ch.id)}
-                  className={`relative rounded-lg px-3 py-1.5 font-mono text-[11px] transition ${
-                    active
-                      ? "font-semibold text-[var(--ink)]"
-                      : "text-[var(--ink-3)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  <span className="mr-1 opacity-60">{ch.num}</span>
-                  <span>{ch.label}</span>
-                  {active && (
-                    <motion.span
-                      layoutId="active-chapter-underline"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      className="absolute inset-x-3 -bottom-[11px] h-[2px] bg-[var(--signal)]"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right Action Cluster */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Cmd+K Command Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                setPaletteOpen(true);
-              }}
-              aria-label="Open command palette"
-              className="hidden items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:inline-flex"
-            >
-              <Command className="h-3 w-3" />
-              <span>K</span>
             </button>
 
-            {/* Live API & PG Telemetry Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                setPaletteOpen(false);
-                setDrawerOpen(true);
-              }}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:gap-2 sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+            {/* Floating Sculptural Chapter Rail (Desktop) */}
+            <nav
+              aria-label="Monograph Chapters"
+              className="hidden items-center gap-0.5 rounded-full border border-[var(--line)] px-1.5 py-1 backdrop-blur-xl lg:flex"
+              style={{ backgroundColor: "var(--nav-pill)" }}
             >
-              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--verified)]" />
-              <Activity className="hidden h-3.5 w-3.5 shrink-0 text-[var(--verified)] sm:block" />
-              <span className="tabular-nums font-medium text-[var(--ink)]">
-                {latestTrace
-                  ? `${latestTrace.status} · ${latestTrace.durationMs}ms`
-                  : `PG 17 · ${initialDbLatencyMs}ms`}
-              </span>
-              {traces.length > 0 && (
-                <span className="rounded bg-[var(--well)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink)]">
-                  {traces.length}
+              {CHAPTERS.map((ch) => {
+                const active = activeSection === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => scrollTo(ch.id)}
+                    className={`relative rounded-full px-3.5 py-1.5 transition ${
+                      active
+                        ? "text-[var(--bg)]"
+                        : "text-[var(--ink-3)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="active-chapter-capsule"
+                        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-[var(--ink)]"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] opacity-75">
+                        {ch.num}
+                      </span>
+                      <span className="font-architect text-[10.5px] font-semibold uppercase tracking-[0.14em]">
+                        {ch.label}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Precision Controls */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setPaletteOpen(true);
+                }}
+                aria-label="Open command palette"
+                className="hidden items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 font-mono text-[11px] text-[var(--ink-2)] backdrop-blur-md transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:inline-flex"
+                style={{ backgroundColor: "var(--nav-pill)" }}
+              >
+                <Command className="h-3 w-3" />
+                <span>K</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaletteOpen(false);
+                  setDrawerOpen(true);
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--line)] px-2.5 py-1.5 font-mono text-[10px] text-[var(--ink-2)] backdrop-blur-md transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:gap-2 sm:px-3 sm:text-[11px]"
+                style={{ backgroundColor: "var(--nav-pill)" }}
+              >
+                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--verified)]" />
+                <Activity className="hidden h-3.5 w-3.5 shrink-0 text-[var(--verified)] sm:block" />
+                <span className="tabular-nums font-medium text-[var(--ink)]">
+                  {latestTrace
+                    ? `${latestTrace.status} · ${latestTrace.durationMs}ms`
+                    : `PG 17 · ${initialDbLatencyMs}ms`}
                 </span>
-              )}
-            </button>
+                {traces.length > 0 && (
+                  <span className="rounded-full bg-[var(--well)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                    {traces.length}
+                  </span>
+                )}
+              </button>
 
-            {/* Dark / Light Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
-            >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink-2)] backdrop-blur-md transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+                style={{ backgroundColor: "var(--nav-pill)" }}
+              >
+                {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Continuous Hairline Reading Progress Bar */}
-        <motion.div
-          style={{ scaleX: smoothProgress, transformOrigin: "0% 50%" }}
-          className="h-[1.5px] w-full bg-[var(--signal)]"
-        />
+        {/* GSAP Scroll-Scrubbed Hairline Filament */}
+        <div className="h-[1.5px] w-full bg-[var(--line)]/40">
+          <div
+            ref={progressBarRef}
+            className="h-full w-full bg-[var(--signal)] will-change-transform"
+          />
+        </div>
       </header>
 
-      {/* PROLOGUE: Architectural Keynote Hero */}
+      {/* PROLOGUE: FULL-BLEED INTERACTIVE OPTICAL EXHIBITION HERO */}
       <section
         id="prologue"
-        className="relative overflow-hidden pb-16 pt-16 sm:pb-24 sm:pt-24 lg:pt-28"
+        className="relative overflow-hidden pb-14 pt-6 sm:pb-20 sm:pt-10 lg:pb-22 lg:pt-10"
       >
-        {/* Subtle Optical Coordinate Reticle Artwork (Background Right) */}
+        {/* Subtle atmospheric radial stage wash */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-[-140px] top-[-60px] h-[560px] w-[560px] opacity-25 sm:right-[-60px] sm:opacity-55 lg:right-[2%]"
-        >
-          <svg viewBox="0 0 560 560" className="h-full w-full">
-            <defs>
-              <radialGradient id="apertureGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.16" />
-                <stop offset="55%" stopColor="var(--telemetry)" stopOpacity="0.05" />
-                <stop offset="100%" stopColor="var(--bg)" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-            <circle cx="280" cy="280" r="250" fill="url(#apertureGlow)" />
-            {[72, 132, 192, 248].map((r) => (
-              <circle
-                key={r}
-                cx="280"
-                cy="280"
-                r={r}
-                fill="none"
-                stroke="var(--line)"
-                strokeDasharray={r === 132 ? "3 5" : undefined}
-              />
-            ))}
-            <line x1="280" y1="20" x2="280" y2="540" stroke="var(--line)" />
-            <line x1="20" y1="280" x2="540" y2="280" stroke="var(--line)" />
-            {/* Calibrated vector coordinates hinting at representation geometry */}
-            <circle cx="348" cy="214" r="4" fill="var(--signal)" />
-            <circle cx="362" cy="224" r="3.5" fill="var(--signal)" opacity="0.7" />
-            <circle cx="338" cy="230" r="3" fill="var(--signal)" opacity="0.55" />
-            <circle cx="176" cy="342" r="4" fill="var(--verified)" />
-            <circle cx="212" cy="368" r="3.5" fill="var(--verified)" opacity="0.75" />
-            <circle cx="154" cy="296" r="3" fill="var(--telemetry)" opacity="0.7" />
-            <line
-              x1="154"
-              y1="368"
-              x2="404"
-              y2="192"
-              stroke="var(--signal)"
-              strokeWidth="1.2"
-              strokeDasharray="4 6"
-              opacity="0.5"
-            />
-          </svg>
-        </div>
+          className="pointer-events-none absolute inset-x-0 -top-24 h-[620px]"
+          style={{
+            background:
+              "radial-gradient(62% 58% at 74% 38%, var(--glow-verified), transparent 72%), radial-gradient(45% 45% at 22% 18%, var(--glow-signal), transparent 70%)",
+          }}
+        />
 
-        <div className="relative z-10 mx-auto max-w-[1320px] px-5 sm:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-4xl"
-          >
-            {/* Eyebrow Metadata */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-              <span className="inline-flex items-center gap-2 text-[var(--verified)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
-                LIVE DIAGNOSTIC MONOGRAPH
-              </span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
-              <span>75 REAL PAIRS</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
-              <span>37.65 PF PARITY</span>
-              <span className="hidden sm:inline" aria-hidden="true">·</span>
-              <span>SUPABASE POSTGRESQL 17</span>
-            </div>
-
-            {/* Monumental Keynote Headline */}
-            <h1 className="mt-6 text-[2.75rem] font-extrabold leading-[1.01] tracking-[-0.042em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.25rem]">
-              Metrics lie{" "}
-              <span className="font-editorial font-normal italic tracking-[-0.015em] text-[var(--signal)]">
-                quietly.
-              </span>
-              <br />
-              Inspect the geometry.
-            </h1>
-
-            {/* Concise Narrative Thesis */}
-            <p className="mt-7 max-w-2xl text-base leading-relaxed text-[var(--ink-2)] sm:text-lg">
-              A live full-stack evaluation lab dissecting four real ML failure
-              modes — embedding shortcut mirages, silent representation collapse,
-              asymmetric-risk decision routing, and chunk-overlap echo traps —
-              wired end-to-end to parameterized PostgreSQL 17 queries and
-              inspectable HTTPS REST endpoints.
-            </p>
-
-            {/* Primary CTA Row */}
-            <div className="mt-9 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => scrollTo("chapter-01")}
-                className="inline-flex items-center gap-2.5 rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-semibold text-[var(--bg)] transition hover:opacity-90"
-              >
-                <span>Begin the Diagnostic</span>
-                <ArrowDown className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-3 font-mono text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--well)]"
-              >
-                <Command className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-                <span>Quick Jump &amp; API Actions</span>
-              </button>
-
-              <span className="font-mono text-[11px] text-[var(--ink-3)] sm:ml-2">
-                SSR hydrated via{" "}
-                <code className="text-[var(--ink-2)]">Promise.all</code> ·{" "}
-                <span className="tabular-nums text-[var(--verified)]">
-                  {initialDbLatencyMs}ms
+        <div className="relative z-10 mx-auto max-w-[1380px] px-5 sm:px-8">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-6">
+            {/* LEFT 7 COLS: Monumental Editorial Typography */}
+            <div className="lg:col-span-7">
+              <div className="hero-eyebrow flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
+                <span className="inline-flex items-center gap-2 text-[var(--verified)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
+                  DIAGNOSTIC MONOGRAPH
                 </span>
-              </span>
-            </div>
-          </motion.div>
+                <span className="hidden sm:inline" aria-hidden="true">
+                  /
+                </span>
+                <span>75 EXACT PAIRS</span>
+                <span className="hidden sm:inline" aria-hidden="true">
+                  /
+                </span>
+                <span>37.65 PF PARITY</span>
+                <span className="hidden sm:inline" aria-hidden="true">
+                  /
+                </span>
+                <span>POSTGRESQL 17</span>
+              </div>
 
-          {/* Architectural Spec Strip (Hairline-divided ledger, Apple spec-bar rhythm) */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-16 grid grid-cols-1 divide-y divide-[var(--line)] border-y border-[var(--line)] sm:grid-cols-2 sm:divide-y-0 lg:mt-20 lg:grid-cols-4 lg:divide-x"
-          >
-            {heroSpecs.map((spec, idx) => (
-              <button
-                key={spec.index}
-                type="button"
-                onClick={() => scrollTo(spec.chapter)}
-                className={`group flex flex-col justify-between py-6 text-left transition hover:bg-[var(--well)]/35 sm:px-5 lg:py-7 ${
-                  idx === 0 ? "sm:pl-0 lg:pl-0" : ""
-                } ${idx === 1 || idx === 3 ? "sm:border-l sm:border-[var(--line)] lg:border-l" : ""} ${
-                  idx >= 2 ? "sm:border-t sm:border-[var(--line)] lg:border-t-0" : ""
-                }`}
-              >
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                  <span>{spec.index}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-                </div>
-                <div
-                  className="mt-3 font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums sm:text-[1.65rem]"
-                  style={{ color: spec.tone }}
+              <h1 className="mt-7 font-editorial text-[3.35rem] font-normal leading-[0.94] tracking-[-0.03em] text-[var(--ink)] sm:text-[5rem] lg:text-[6.2rem] xl:text-[6.85rem]">
+                <span className="block overflow-hidden pb-1">
+                  <span className="hero-line-inner block">
+                    Metrics lie{" "}
+                    <em className="italic text-[var(--signal)]">quietly.</em>
+                  </span>
+                </span>
+                <span className="block overflow-hidden pb-2">
+                  <span className="hero-line-inner block">
+                    Inspect the geometry.
+                  </span>
+                </span>
+              </h1>
+
+              <p className="hero-sub-item mt-7 max-w-xl text-base leading-relaxed text-[var(--ink-2)] sm:text-[1.08rem]">
+                An interactive full-stack evaluation lab dissecting four real ML
+                failure modes — embedding shortcut mirages, silent
+                representation collapse, asymmetric-risk decision routing, and
+                chunk-overlap echo traps — wired live to parameterized
+                PostgreSQL 17 queries and inspectable HTTPS REST endpoints.
+              </p>
+
+              <div className="hero-sub-item mt-9 flex flex-wrap items-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => scrollTo("chapter-01")}
+                  className="group inline-flex items-center gap-3 rounded-full bg-[var(--ink)] px-7 py-3.5 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--bg)] transition hover:opacity-90"
                 >
-                  {spec.metric}
+                  <span>Begin the Diagnostic</span>
+                  <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-full border border-[var(--line-strong)] px-5 py-3.5 font-mono text-xs text-[var(--ink)] transition hover:bg-[var(--well)]/70"
+                >
+                  <Command className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+                  <span>Command Center</span>
+                </button>
+
+                <span className="font-mono text-[11px] text-[var(--ink-3)] sm:ml-1">
+                  SSR <code className="text-[var(--ink-2)]">Promise.all</code> ·{" "}
+                  <span className="tabular-nums text-[var(--verified)]">
+                    {initialDbLatencyMs}ms
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* RIGHT 5 COLS: Live Interactive 3D Semantic Manifold Observatory */}
+            <div className="hero-stage-parallax hero-stage-canvas relative lg:col-span-5">
+              {/* Clean non-overlapping telemetry header above canvas */}
+              <div className="mx-auto flex max-w-[440px] items-center justify-between gap-3 px-1 pb-1 font-mono text-[10px] uppercase tracking-[0.14em]">
+                <span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]">
+                  <Move3d className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
+                  <span>
+                    Drag to orbit
+                    <span className="hidden sm:inline"> · Hover to refract</span>
+                  </span>
+                </span>
+                <span
+                  className="shrink-0 font-semibold tabular-nums"
+                  style={{ color: activeHeroModeMeta.tone }}
+                >
+                  {activeHeroModeMeta.metric}
+                </span>
+              </div>
+
+              <div className="relative mx-auto aspect-square w-full max-w-[440px]">
+                <HeroOpticalCanvas mode={heroMode} />
+              </div>
+
+              {/* Tactile 3-State Physical Geometry Switcher */}
+              <div className="mx-auto mt-2 flex max-w-[460px] flex-col items-center gap-2.5">
+                <div
+                  className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-[var(--line)] p-1 backdrop-blur-md"
+                  style={{ backgroundColor: "var(--nav-pill)" }}
+                  role="group"
+                  aria-label="Hero 3D geometry state"
+                >
+                  {HERO_MODES.map((m) => {
+                    const active = heroMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setHeroMode(m.id)}
+                        className={`relative rounded-full px-3.5 py-1.5 font-mono text-[10.5px] font-medium transition ${
+                          active
+                            ? "text-[var(--bg)]"
+                            : "text-[var(--ink-2)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="hero-mode-pill"
+                            transition={{
+                              type: "spring",
+                              stiffness: 380,
+                              damping: 32,
+                            }}
+                            className="absolute inset-0 rounded-full bg-[var(--ink)]"
+                          />
+                        )}
+                        <span className="relative z-10">{m.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-[var(--ink-2)]">
-                  {spec.caption}
+                <p className="text-center font-mono text-[11px] text-[var(--ink-3)]">
+                  {activeHeroModeMeta.caption}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* DE-TABULARIZED ARCHITECTURAL THESIS PILLARS (Zero box walls / zero table borders) */}
+          <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-7 border-t border-[var(--line)] pt-7 sm:grid-cols-2 lg:mt-10 lg:grid-cols-4">
+            {heroPillars.map((pillar) => (
+              <button
+                key={pillar.num}
+                type="button"
+                onClick={() => scrollTo(pillar.chapter)}
+                className="hero-index-pillar group flex flex-col justify-between text-left transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-architect text-[10.5px] font-bold uppercase tracking-[0.18em] text-[var(--ink-3)]">
+                      {pillar.num} — {pillar.kicker}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--ink)] group-hover:opacity-100" />
+                  </div>
+                  <div
+                    className="mt-3 font-editorial text-[2.35rem] leading-none tracking-[-0.02em] tabular-nums sm:text-[2.6rem]"
+                    style={{ color: pillar.tone }}
+                  >
+                    {pillar.metric}
+                  </div>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-[var(--ink-2)] transition group-hover:text-[var(--ink)]">
+                  {pillar.caption}
                 </p>
               </button>
             ))}
-          </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* UNIFIED SCROLL-CHOREOGRAPHED CHAPTERS */}
+      {/* UNIFIED SCROLL-CHOREOGRAPHED EXHIBITION CHAPTERS */}
       <main id="main-content">
         <ChapterShortcutMirage
           initialPairs={pairs}
@@ -543,22 +711,27 @@ function EvalLensInner({
       </main>
 
       {/* Editorial Colophon Footer */}
-      <footer className="border-t border-[var(--line)] py-12">
-        <div className="mx-auto flex max-w-[1320px] flex-col justify-between gap-6 px-5 sm:px-8 md:flex-row md:items-center">
-          <div className="flex items-center gap-3">
-            <OpticalApertureMark />
+      <footer className="border-t border-[var(--line)] py-14">
+        <div className="mx-auto flex max-w-[1380px] flex-col justify-between gap-6 px-5 sm:px-8 md:flex-row md:items-center">
+          <div className="flex items-center gap-3.5">
+            <OpticalApertureMark className="h-7 w-7" />
             <div>
-              <div className="text-sm font-semibold text-[var(--ink)]">
-                EvalLens · Built by Dustin Jasmin
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-editorial text-xl leading-none text-[var(--ink)]">
+                  Eval<span className="italic text-[var(--signal)]">Lens</span>
+                </span>
+                <span className="font-architect text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--ink-2)]">
+                  Dustin Jasmin
+                </span>
               </div>
-              <div className="font-mono text-[11px] text-[var(--ink-3)]">
+              <div className="mt-1 font-mono text-[11px] text-[var(--ink-3)]">
                 ML Evaluation &amp; Full-Stack Diagnostics Monograph
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[var(--ink-3)]">
-            <span>Next.js 15 · React 19 · Tailwind v4 · Supabase PG 17</span>
+            <span>Next.js 15 · React 19 · GSAP · Supabase PG 17</span>
             <span>·</span>
             <a
               href="/api/openapi.json"

@@ -4,86 +4,99 @@
 
 @theme inline {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-sans), sans-serif;
   --font-serif: var(--font-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
   color-scheme: light;
-  /* Archival Gallery Paper — Light Theme */
-  --bg: #f6f4ef;
-  --surface: #ffffff;
-  --surface-elevated: #fdfcfa;
-  --well: #edeae2;
-  --well-deep: #e4e0d5;
+  /* Archival Gallery Paper — Light Theme (WCAG AA calibrated) */
+  --bg: #f5f2eb;
+  --bg-band: #ece8de;
+  --surface: #fcfbf8;
+  --surface-elevated: #ffffff;
+  --well: #e9e4d9;
+  --well-deep: #ded8ca;
 
-  --ink: #11110f;
-  --ink-2: #4b4942;
-  --ink-3: #5e5b54;
+  --ink: #11110e;
+  --ink-2: #46433b;
+  --ink-3: #5b574e;
 
-  --line: rgba(17, 17, 15, 0.1);
-  --line-strong: rgba(17, 17, 15, 0.2);
+  --line: rgba(17, 17, 14, 0.11);
+  --line-strong: rgba(17, 17, 14, 0.22);
 
-  /* Optical Precision Signal Palette */
-  --signal: #d93c1e;
-  --signal-soft: rgba(217, 60, 30, 0.1);
-  --signal-line: rgba(217, 60, 30, 0.34);
+  /* Optical Precision Signal Palette (Light calibrated) */
+  --signal: #c93418;
+  --signal-soft: rgba(201, 52, 24, 0.1);
+  --signal-line: rgba(201, 52, 24, 0.34);
 
-  --verified: #0d8263;
-  --verified-soft: rgba(13, 130, 99, 0.1);
-  --verified-line: rgba(13, 130, 99, 0.34);
+  --verified: #0b7a5c;
+  --verified-soft: rgba(11, 122, 92, 0.1);
+  --verified-line: rgba(11, 122, 92, 0.34);
 
-  --amber: #b36b09;
-  --amber-soft: rgba(179, 107, 9, 0.11);
-  --amber-line: rgba(179, 107, 9, 0.34);
+  --amber: #a86207;
+  --amber-soft: rgba(168, 98, 7, 0.11);
+  --amber-line: rgba(168, 98, 7, 0.34);
 
-  --telemetry: #1d63b8;
-  --telemetry-soft: rgba(29, 99, 184, 0.1);
-  --telemetry-line: rgba(29, 99, 184, 0.34);
+  --telemetry: #1959a8;
+  --telemetry-soft: rgba(25, 89, 168, 0.1);
+  --telemetry-line: rgba(25, 89, 168, 0.34);
 
-  --grid-dot: rgba(17, 17, 15, 0.08);
-  --terminal-bg: #121216;
+  --grid-dot: rgba(17, 17, 14, 0.08);
+  --terminal-bg: #111115;
   --terminal-ink: #e8e6e0;
-  --nav-bg: rgba(246, 244, 239, 0.84);
+  --nav-bg: rgba(245, 242, 235, 0.78);
+  --nav-pill: rgba(252, 251, 248, 0.84);
+  --glow-signal: rgba(201, 52, 24, 0.07);
+  --glow-verified: rgba(11, 122, 92, 0.075);
+  --glow-telemetry: rgba(25, 89, 168, 0.07);
+  --glow-amber: rgba(168, 98, 7, 0.07);
 }
 
 .dark {
   color-scheme: dark;
-  /* Obsidian Optical Lab — Dark Theme */
-  --bg: #060608;
-  --surface: #0d0d11;
-  --surface-elevated: #121218;
-  --well: #15151c;
-  --well-deep: #1c1c25;
+  /* Obsidian Optical Lab — Dark Theme (WCAG AA calibrated) */
+  --bg: #050507;
+  --bg-band: #0a0a0e;
+  --surface: #0d0d12;
+  --surface-elevated: #121219;
+  --well: #15151d;
+  --well-deep: #1d1d27;
 
-  --ink: #f5f4f0;
-  --ink-2: #a9a7a0;
-  --ink-3: #8e8b83;
+  --ink: #f4f2ec;
+  --ink-2: #aeaba3;
+  --ink-3: #908d85;
 
-  --line: rgba(245, 244, 240, 0.09);
-  --line-strong: rgba(245, 244, 240, 0.19);
+  --line: rgba(244, 242, 236, 0.09);
+  --line-strong: rgba(244, 242, 236, 0.2);
 
   /* Optical Precision Signal Palette (Dark calibrated) */
-  --signal: #ff5c38;
-  --signal-soft: rgba(255, 92, 56, 0.13);
-  --signal-line: rgba(255, 92, 56, 0.38);
+  --signal: #ff5e3a;
+  --signal-soft: rgba(255, 94, 58, 0.14);
+  --signal-line: rgba(255, 94, 58, 0.4);
 
-  --verified: #24cf9d;
-  --verified-soft: rgba(36, 207, 157, 0.12);
-  --verified-line: rgba(36, 207, 157, 0.36);
+  --verified: #29d6a3;
+  --verified-soft: rgba(41, 214, 163, 0.13);
+  --verified-line: rgba(41, 214, 163, 0.38);
 
-  --amber: #f2aa30;
-  --amber-soft: rgba(242, 170, 48, 0.13);
-  --amber-line: rgba(242, 170, 48, 0.36);
+  --amber: #f5b138;
+  --amber-soft: rgba(245, 177, 56, 0.14);
+  --amber-line: rgba(245, 177, 56, 0.38);
 
-  --telemetry: #58a6ff;
-  --telemetry-soft: rgba(88, 166, 255, 0.13);
-  --telemetry-line: rgba(88, 166, 255, 0.36);
+  --telemetry: #5ca9ff;
+  --telemetry-soft: rgba(92, 169, 255, 0.14);
+  --telemetry-line: rgba(92, 169, 255, 0.38);
 
-  --grid-dot: rgba(245, 244, 240, 0.075);
-  --terminal-bg: #08080b;
+  --grid-dot: rgba(244, 242, 236, 0.07);
+  --terminal-bg: #07070a;
   --terminal-ink: #e8e6e0;
-  --nav-bg: rgba(6, 6, 8, 0.82);
+  --nav-bg: rgba(5, 5, 7, 0.72);
+  --nav-pill: rgba(15, 15, 22, 0.8);
+  --glow-signal: rgba(255, 94, 58, 0.11);
+  --glow-verified: rgba(41, 214, 163, 0.11);
+  --glow-telemetry: rgba(92, 169, 255, 0.11);
+  --glow-amber: rgba(245, 177, 56, 0.1);
 }
 
 html {
@@ -95,8 +108,8 @@ html {
 body {
   background-color: var(--bg);
   color: var(--ink);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   overflow-x: clip;
 }
 
@@ -106,6 +119,10 @@ body {
 
 .font-editorial {
   font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-architect {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
 }
 
 /* Precision hairline architectural rules */
@@ -122,14 +139,30 @@ body {
 /* Subtle optical reticle dot texture for instrument stages */
 .optical-grid {
   background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-size: 26px 26px;
+}
+
+/* Subtle archival film/paper grain for atmospheric depth */
+.optical-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+/* Monumental chapter index watermark */
+.chapter-watermark {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--line-strong);
+  user-select: none;
 }
 
 /* Precision hardware-calibrated range slider */
 input[type="range"].precision-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: var(--well-deep);
   outline: none;
@@ -139,40 +172,40 @@ input[type="range"].precision-slider {
 input[type="range"].precision-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 999px;
   background: var(--ink);
-  border: 2px solid var(--bg);
-  box-shadow: 0 0 0 1px var(--line-strong), 0 4px 12px rgba(0, 0, 0, 0.35);
+  border: 2.5px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 4px 14px rgba(0, 0, 0, 0.35);
   cursor: grab;
-  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
 }
 
 input[type="range"].precision-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
+  transform: scale(1.2);
   background: var(--signal);
 }
 
 input[type="range"].precision-slider::-webkit-slider-thumb:active {
   cursor: grabbing;
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 
 input[type="range"].precision-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 999px;
   background: var(--ink);
-  border: 2px solid var(--bg);
-  box-shadow: 0 0 0 1px var(--line-strong), 0 4px 12px rgba(0, 0, 0, 0.35);
+  border: 2.5px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 4px 14px rgba(0, 0, 0, 0.35);
   cursor: grab;
 }
 
-/* Refined thin scrollbars for specimen tables & code inspectors */
+/* Refined thin scrollbars for specimen streams & code inspectors */
 .slim-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 .slim-scroll::-webkit-scrollbar-track {
   background: transparent;
