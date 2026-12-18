@@ -171,10 +171,10 @@ export function simulateProbe(
 
   const explanation =
     mode === "linear_shortcut"
-      ? "CATASTROPHIC FALSE POSITIVE: Unconstrained logistic regression learned negative weights on |e_a - e_b| ('smaller distance = contradiction'). At distance = 0.000, it predicts 99.4% contradiction on two identical sentences!"
+      ? "MAJOR FALSE ALARM: The unconstrained classifier cheated by learning a backwards rule ('closer together = contradiction'). When given two exact copies of the same sentence (distance = 0.000), it flags a 99.4% chance of contradiction!"
       : mode === "raw_cosine"
-      ? "Distance = 0.000 scores 0.0% contradiction cleanly on identical text, but raw SONAR cosine is inverted across the benchmark (0.063 AUC) because 1-word contradictions stay closer than paraphrases."
-      : "Sign-constrained orthonormal probe enforces ||P(e_a - e_b)||_2 = 0.000 -> 0.0% false positive on identical text, exposing SONAR's true semantic ceiling (0.612–0.622 overall, 0.316 on entity swaps).";
+      ? "Identical sentences cleanly score 0.0% risk, but raw embedding distance ranks the rest of the dataset backwards (0.063 score) because 1-word contradictions sit closer together than reworded sentences."
+      : "The fair classifier enforces a strict sanity rule: zero distance always scores 0.0% risk. Blocking the shortcut reveals the embedding's real ceiling (0.612 overall, and just 0.316 on role swaps — worse than a coin flip).";
 
   return {
     mode,

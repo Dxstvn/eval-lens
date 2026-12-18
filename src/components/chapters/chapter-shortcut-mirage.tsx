@@ -42,48 +42,48 @@ const MODE_META: Record<
   }
 > = {
   raw_cosine: {
-    label: "Raw Cosine Distance",
-    short: "Raw Cosine",
+    label: "Raw Embedding Distance",
+    short: "Raw Distance",
     defaultThreshold: 0.25,
-    verdict: "INVERTED · 0.063 AUC",
+    verdict: "BACKWARDS · 0.063 SCORE",
     tone: "signal",
     explanation:
-      "Zero-parameter cosine distance (1 − cos). Minimal 1-word contradictions share ~90% of surface tokens, placing them closer (0.911 mean cos) than true paraphrases (0.703).",
+      "Plain distance between two sentence embeddings (1 − similarity). Because 1-word contradictions keep ~90% of the same words, they sit closer together (0.911 avg similarity) than true paraphrases (0.703) — putting them on the wrong side.",
   },
   linear_shortcut: {
-    label: "Unconstrained Linear Probe",
-    short: "Linear Mirage",
+    label: "Unconstrained Classifier (Shortcut)",
+    short: "Shortcut",
     defaultThreshold: 0.5,
-    verdict: "SHORTCUT · 0.947 AUC",
+    verdict: "SHORTCUT · 0.947 SCORE",
     tone: "amber",
     explanation:
-      "Logistic regression on |eₐ − eᵦ| appears to solve the task (0.947 AUC) solely by inverting its weights ('smaller distance = contradiction') — flagging identical sentences at 99.4%.",
+      "A standard linear classifier looks like it solved the task (0.947 ranking score), but it cheated by flipping the rule to 'closer sentences = contradiction' — causing a 99.4% false alarm on two identical sentences.",
   },
   ortho_k32: {
-    label: "Sign-Constrained Probe (k=32)",
-    short: "Fair Probe",
+    label: "Rule-Checked Fair Classifier",
+    short: "Fair Check",
     defaultThreshold: 0.52,
-    verdict: "FAIR CEILING · 0.612 AUC",
+    verdict: "TRUE LIMIT · 0.612 SCORE",
     tone: "telemetry",
     explanation:
-      "Orthonormal subspace projection ||P(eₐ − eᵦ)||₂ enforces positive slope: zero distance strictly scores 0.0%. Blocks the shortcut and exposes 0.316 entity/role-swap blindness.",
+      "A fair classifier that enforces one sanity rule: identical sentences (zero distance) must always score 0%. Blocking the shortcut exposes the embedding's real weakness — just 0.316 (worse than a coin flip) when roles are swapped.",
   },
 };
 
 const CATEGORY_LABELS: Record<PairCategory, string> = {
-  negation: "Negation",
-  numeric: "Numeric Swap",
-  entity_swap: "Entity / Role Swap",
-  temporal_causal: "Temporal / Causal",
-  paraphrase: "Paraphrase",
+  negation: 'Negation ("not")',
+  numeric: "Number Change",
+  entity_swap: "Role Swap",
+  temporal_causal: "Time / Cause",
+  paraphrase: "Same Meaning",
 };
 
 const CATEGORY_FILTER_LABELS: Record<PairCategory, string> = {
   negation: "Negation",
-  numeric: "Numeric",
+  numeric: "Numbers",
   entity_swap: "Role Swap",
-  temporal_causal: "Temporal",
-  paraphrase: "Paraphrase",
+  temporal_causal: "Time / Cause",
+  paraphrase: "Same Meaning",
 };
 
 const TAG_META: Record<
@@ -107,7 +107,7 @@ const TAG_META: Record<
     },
   },
   false_positive_trap: {
-    label: "False Positive Trap",
+    label: "False Alarm Trap",
     style: {
       color: "var(--telemetry)",
       backgroundColor: "var(--telemetry-soft)",
@@ -141,10 +141,10 @@ function TokenDiff({ a, b }: { a: string; b: string }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between font-mono text-[10.5px]">
         <span className="uppercase tracking-[0.16em] text-[var(--ink-3)]">
-          Token-Level Surface Diff
+          Word-by-Word Diff
         </span>
         <span className="tabular-nums text-[var(--ink-2)]">
-          {overlapPct}% lexical overlap
+          {overlapPct}% shared words
         </span>
       </div>
       <div className="space-y-3 border-l-2 border-[var(--line-strong)] pl-4 text-[14.5px] leading-relaxed">
@@ -454,7 +454,7 @@ export function ChapterShortcutMirage({
         setSavedRuns((prev) => [res.data.savedRun!, ...prev].slice(0, 10));
         setSaveMessage({
           kind: "success",
-          text: "Persisted to Postgres (201)",
+          text: "Saved to Postgres (201)",
         });
         if (saveMsgTimerRef.current) clearTimeout(saveMsgTimerRef.current);
         saveMsgTimerRef.current = setTimeout(() => setSaveMessage(null), 3200);
@@ -689,28 +689,29 @@ export function ChapterShortcutMirage({
           <div className="ch1-reveal lg:col-span-8">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
               <span className="font-semibold text-[var(--signal)]">
-                01 / EMBEDDING GEOMETRY
+                01 / TEXT EMBEDDINGS
               </span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>SONAR-200 FROZEN 1024-D</span>
+              <span>SONAR EMBEDDING MODEL</span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>75 EXACT PAIRS</span>
+              <span>75 SENTENCE PAIRS</span>
             </div>
             <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
-              When 0.947 AUC is a{" "}
+              When a 0.947 score is a{" "}
               <em className="italic text-[var(--signal)]">mirage.</em>
             </h2>
           </div>
           <p className="ch1-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            Minimal contradictions change one decisive token — a negation, dosage,
-            or role — while keeping 90% of the sentence identical. In frozen
-            sentence embeddings, contradictions cluster{" "}
+            AI embeddings turn sentences into coordinates so similar meanings
+            sit close together. But change one critical word — a dosage, a
+            &ldquo;not,&rdquo; or who did what — and 90% of the words stay the
+            same, making contradictions sit{" "}
             <strong className="font-semibold text-[var(--ink)]">closer</strong>{" "}
-            than true paraphrases (Cohen&apos;s <em>d</em> = −2.31).
+            together than reworded sentences that mean the exact same thing.
           </p>
         </div>
 
@@ -729,7 +730,7 @@ export function ChapterShortcutMirage({
                   Contradiction · {num03.id} · 3.3× Overdose
                 </span>
                 <span className="tabular-nums text-[var(--ink-3)]">
-                  dist = {(1 - num03.cosine_similarity).toFixed(3)}
+                  distance = {(1 - num03.cosine_similarity).toFixed(3)}
                 </span>
               </div>
               <p className="mt-5 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink)] sm:text-[1.7rem]">
@@ -753,8 +754,8 @@ export function ChapterShortcutMirage({
                   {num03.cosine_similarity.toFixed(3)}
                 </div>
                 <div className="flex-1 pb-1">
-                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    <span>SONAR Cosine Similarity</span>
+                  <div className="flex justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    <span>Similarity (0–1)</span>
                     <span className="text-[var(--signal)]">Dangerously Close</span>
                   </div>
                   <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
@@ -776,10 +777,10 @@ export function ChapterShortcutMirage({
               <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
                 <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.16em] text-[var(--verified)]">
                   <span className="h-2 w-2 rounded-full bg-[var(--verified)]" />
-                  True Paraphrase · {par05.id} · Identical Meaning
+                  Same Meaning (Paraphrase) · {par05.id}
                 </span>
                 <span className="tabular-nums text-[var(--ink-3)]">
-                  dist = {(1 - par05.cosine_similarity).toFixed(3)}
+                  distance = {(1 - par05.cosine_similarity).toFixed(3)}
                 </span>
               </div>
               <p className="mt-5 font-editorial text-[1.45rem] leading-[1.3] text-[var(--ink)] sm:text-[1.7rem]">
@@ -795,8 +796,8 @@ export function ChapterShortcutMirage({
                   {par05.cosine_similarity.toFixed(3)}
                 </div>
                 <div className="flex-1 pb-1">
-                  <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    <span>SONAR Cosine Similarity</span>
+                  <div className="flex justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    <span>Similarity (0–1)</span>
                     <span className="text-[var(--verified)]">3.8× Further Apart</span>
                   </div>
                   <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[var(--well-deep)]">
@@ -837,7 +838,7 @@ export function ChapterShortcutMirage({
                   {modeInfo.verdict}
                 </span>
                 <span className="text-[var(--ink-3)]">
-                  5-fold StratifiedGroupKFold · 0 template leakage
+                  5-fold cross-validation · zero shared templates
                 </span>
                 {simSyncing && (
                   <span className="text-[var(--telemetry)]">syncing API…</span>
@@ -847,7 +848,7 @@ export function ChapterShortcutMirage({
                 )}
               </div>
               <h3 className="mt-3 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
-                2D Semantic Distance Plane &amp; Hyperplane Inversion
+                Interactive Detector Test: How the Classifier Cheated
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[var(--ink-2)]">
                 {modeInfo.explanation}
@@ -901,7 +902,7 @@ export function ChapterShortcutMirage({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full bg-[var(--verified)]" />
-                    25 Paraphrases
+                    25 Same-Meaning Pairs
                   </span>
                   {includeIdentical && (
                     <span className="inline-flex items-center gap-1.5 text-[var(--ink)]">
@@ -914,7 +915,7 @@ export function ChapterShortcutMirage({
                             : "var(--verified)",
                         }}
                       />
-                      Identical Text (dist = 0)
+                      Identical Sentence Test (dist = 0)
                     </span>
                   )}
                 </div>
@@ -940,8 +941,8 @@ export function ChapterShortcutMirage({
                   >
                     <AlertTriangle className="h-3.5 w-3.5" />
                     {includeIdentical
-                      ? "Identical Pair Active"
-                      : "Inject Identical Pair"}
+                      ? "Identical Test: ON"
+                      : "Add Identical Test"}
                   </button>
 
                   <button
@@ -951,7 +952,7 @@ export function ChapterShortcutMirage({
                     className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 font-mono text-[11px] font-semibold text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" />
-                    {savingRun ? "Saving…" : "Save to PG 17"}
+                    {savingRun ? "Saving…" : "Save to Postgres"}
                   </button>
                   {saveMessage && (
                     <span
@@ -991,16 +992,16 @@ export function ChapterShortcutMirage({
                             : "var(--verified)",
                         }}
                       >
-                        {hoveredPair.is_contradiction ? "CONTRADICTION" : "PARAPHRASE"}
+                        {hoveredPair.is_contradiction ? "CONTRADICTION" : "SAME MEANING"}
                       </span>
                     </div>
                     <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--ink-2)]">
                       {hoveredPair.sentence_a}
                     </p>
                     <div className="mt-2 flex items-center gap-3 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      <span>cos {hoveredPair.cosine_similarity.toFixed(3)}</span>
+                      <span>similarity {hoveredPair.cosine_similarity.toFixed(3)}</span>
                       <span>
-                        score {(scoreMap.get(hoveredPair.id) ?? 0).toFixed(3)}
+                        risk {((scoreMap.get(hoveredPair.id) ?? 0) * 100).toFixed(0)}%
                       </span>
                     </div>
                   </div>
@@ -1013,7 +1014,7 @@ export function ChapterShortcutMirage({
                     draggingRazor ? "cursor-ns-resize" : ""
                   }`}
                   role="img"
-                  aria-label="Interactive 2D semantic distance vs probe score scatter plot of all 75 sentence pairs. Drag the horizontal tau line vertically to adjust the decision threshold."
+                  aria-label="Interactive scatter plot comparing embedding distance against predicted contradiction risk across all 75 sentence pairs. Drag the horizontal cutoff line up or down to adjust."
                   onPointerMove={(e) => {
                     if (draggingRazorRef.current) {
                       updateThresholdFromClientY(e.clientY);
@@ -1104,7 +1105,7 @@ export function ChapterShortcutMirage({
                     fill="var(--ink-3)"
                     className="font-mono text-[10px] tracking-[0.12em]"
                   >
-                    SURFACE COSINE DISTANCE (1 − cos) ← IDENTICAL (0.00) · LEXICAL REWRITE (0.50) →
+                    EMBEDDING DISTANCE ← IDENTICAL TEXT (0.00) · REWORDED TEXT (0.50) →
                   </text>
                   <text
                     x={14}
@@ -1114,7 +1115,7 @@ export function ChapterShortcutMirage({
                     fill="var(--ink-3)"
                     className="font-mono text-[10px] uppercase tracking-[0.14em]"
                   >
-                    Probe Contradiction Score
+                    Predicted Contradiction Risk
                   </text>
 
                   {/* Mode-specific hyperplane curve */}
@@ -1162,7 +1163,7 @@ export function ChapterShortcutMirage({
                     />
                   )}
 
-                  {/* Zone labels — top zone label placed in header band so razor never strikes through it */}
+                  {/* Zone labels — top zone label placed in header band so cutoff line never strikes through it */}
                   <text
                     x={plotRight}
                     y={18}
@@ -1171,15 +1172,7 @@ export function ChapterShortcutMirage({
                     opacity={0.94}
                     className="font-mono text-[9.5px] font-semibold tracking-[0.1em]"
                   >
-                    PREDICTED CONTRADICTION (SCORE ≥{" "}
-                    <tspan
-                      fontFamily="Georgia, serif"
-                      fontStyle="italic"
-                      fontSize="11.5"
-                    >
-                      τ
-                    </tspan>
-                    )
+                    FLAGGED CONTRADICTION (RISK ≥ CUTOFF)
                   </text>
                   <text
                     x={mode === "linear_shortcut" ? plotLeft + 10 : plotRight - 8}
@@ -1189,7 +1182,7 @@ export function ChapterShortcutMirage({
                     opacity={0.95}
                     className="font-mono text-[9.5px] font-semibold tracking-[0.1em]"
                   >
-                    PREDICTED SAFE / PARAPHRASE
+                    MARKED SAFE (SAME MEANING)
                   </text>
 
                   {/* 75 Real Pairs */}
@@ -1266,7 +1259,11 @@ export function ChapterShortcutMirage({
                         <rect
                           x={0}
                           y={0}
-                          width={186}
+                          width={
+                            activeSim.identicalStressTest.flaggedAsContradiction
+                              ? 234
+                              : 186
+                          }
                           height={21}
                           rx={10.5}
                           fill="var(--surface)"
@@ -1287,7 +1284,7 @@ export function ChapterShortcutMirage({
                           className="font-mono text-[9.5px] font-bold"
                         >
                           {activeSim.identicalStressTest.flaggedAsContradiction
-                            ? "◆ IDENTICAL TEXT: 99.4% FP!"
+                            ? "◆ IDENTICAL TEXT: 99.4% FALSE ALARM!"
                             : "◆ IDENTICAL TEXT: 0.0% SAFE"}
                         </text>
                       </g>
@@ -1353,7 +1350,7 @@ export function ChapterShortcutMirage({
                     }
                     role="slider"
                     tabIndex={0}
-                    aria-label="Draggable decision threshold razor tau"
+                    aria-label="Draggable decision cutoff line"
                     aria-valuemin={0.05}
                     aria-valuemax={0.95}
                     aria-valuenow={threshold}
@@ -1409,49 +1406,35 @@ export function ChapterShortcutMirage({
                     />
                     {/* Placed on right edge away from x=0 identical diamond & dense left contradiction cluster */}
                     <rect
-                      x={plotRight - 100}
+                      x={plotRight - 116}
                       y={-11}
-                      width={96}
+                      width={112}
                       height={22}
                       rx={11}
                       fill="var(--ink)"
                     />
                     <text
-                      x={plotRight - 52}
+                      x={plotRight - 60}
                       y={3.5}
                       textAnchor="middle"
                       fill="var(--bg)"
                       className="font-mono text-[10px] font-bold"
                     >
-                      ↕{" "}
-                      <tspan
-                        fontFamily="Georgia, serif"
-                        fontStyle="italic"
-                        fontSize="12"
-                      >
-                        τ
-                      </tspan>{" "}
-                      = {threshold.toFixed(2)}
+                      ↕ Cutoff = {threshold.toFixed(2)}
                     </text>
                   </motion.g>
                 </svg>
               </div>
 
-              {/* Precision Threshold Scrubbing Bar (synchronized with direct razor drag) */}
+              {/* Precision Threshold Scrubbing Bar (synchronized with direct cutoff drag) */}
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                 <div className="shrink-0">
                   <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
                     <GripHorizontal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-                    <span>
-                      DRAG RAZOR ON PLOT OR SCRUB (
-                      <span className="font-editorial text-[13px] italic normal-case text-[var(--ink)]">
-                        τ
-                      </span>
-                      )
-                    </span>
+                    <span>DRAG CUTOFF LINE ON CHART OR SLIDE</span>
                   </div>
                   <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
-                    Predict Contradiction if Score ≥ {threshold.toFixed(2)}
+                    Flag Contradiction if Risk ≥ {threshold.toFixed(2)}
                   </div>
                 </div>
                 <div className="flex-1">
@@ -1461,14 +1444,14 @@ export function ChapterShortcutMirage({
                     max={0.95}
                     step={0.01}
                     value={threshold}
-                    aria-label="Decision threshold tau"
+                    aria-label="Contradiction risk cutoff"
                     onChange={(e) => setThreshold(parseFloat(e.target.value))}
                     className="precision-slider w-full"
                   />
                   <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
-                    <span>0.05 (permissive)</span>
+                    <span>0.05 (flag most)</span>
                     <span>0.50</span>
-                    <span>0.95 (strict)</span>
+                    <span>0.95 (flag strictest)</span>
                   </div>
                 </div>
               </div>
@@ -1505,8 +1488,8 @@ export function ChapterShortcutMirage({
                           : "var(--verified)",
                       }}
                     >
-                      Identical-Sentence Stress Test (dist = 0.000 · &ldquo;15 mg
-                      sedative&rdquo; vs. exact copy)
+                      Sanity Check: Exact Same Sentence Twice (distance = 0.000 ·
+                      &ldquo;15 mg sedative&rdquo;)
                     </div>
                     <p className="mt-1 text-[var(--ink-2)]">
                       {activeSim.identicalStressTest.explanation}
@@ -1518,11 +1501,11 @@ export function ChapterShortcutMirage({
 
             {/* RIGHT 4 COLS: Open-Air Telemetry Rail (No boxed table cells!) */}
             <div className="flex flex-col justify-between gap-8 lg:col-span-4 lg:border-l lg:border-[var(--line)] lg:pl-10">
-              {/* Giant Editorial Live AUC Readouts */}
+              {/* Giant Editorial Live Ranking Readouts */}
               <div className="grid grid-cols-2 gap-6">
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    Overall ROC-AUC
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                    Ranking Score (AUC)
                   </div>
                   <div className="mt-1">
                     <NumberTicker
@@ -1532,19 +1515,19 @@ export function ChapterShortcutMirage({
                     />
                   </div>
                   <div
-                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
+                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
                     style={{ color: accentVar }}
                   >
                     {mode === "linear_shortcut"
-                      ? "Shortcut Mirage"
+                      ? "Cheating Shortcut"
                       : mode === "raw_cosine"
-                      ? "Inverted Geometry"
-                      : "True Ceiling"}
+                      ? "Backwards Ranking"
+                      : "True Ceiling (0.5 = random)"}
                   </div>
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    Role-Swap AUC
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                    Role-Swap Score
                   </div>
                   <div className="mt-1">
                     <NumberTicker
@@ -1554,7 +1537,7 @@ export function ChapterShortcutMirage({
                     />
                   </div>
                   <div
-                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
+                    className="mt-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
                     style={{
                       color:
                         (activeSim.perCategoryAuc.entity_swap ?? 0) < 0.5
@@ -1563,18 +1546,18 @@ export function ChapterShortcutMirage({
                     }}
                   >
                     {(activeSim.perCategoryAuc.entity_swap ?? 0) < 0.5
-                      ? "Worse than chance"
-                      : "Shortcut-inflated"}
+                      ? "Worse than coin flip"
+                      : "Inflated by shortcut"}
                   </div>
                 </div>
               </div>
 
-              {/* Open Vector ROC Curve */}
+              {/* Open Vector Detection Curve */}
               <div className="border-t border-[var(--line)] pt-6">
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
-                  <span className="text-[var(--ink-3)]">Live ROC Curve</span>
-                  <span className="tabular-nums text-[var(--ink-2)]">
-                    FPR {(activeSim.operatingPoint.fpr * 100).toFixed(0)}% · TPR{" "}
+                <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                  <span className="shrink-0 text-[var(--ink-3)]">Detection Curve</span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-[var(--ink-2)]">
+                    False {(activeSim.operatingPoint.fpr * 100).toFixed(0)}% · Caught{" "}
                     {(activeSim.operatingPoint.tpr * 100).toFixed(0)}%
                   </span>
                 </div>
@@ -1582,7 +1565,7 @@ export function ChapterShortcutMirage({
                   viewBox="0 0 260 176"
                   className="mt-2 h-auto w-full overflow-visible"
                   role="img"
-                  aria-label="Live ROC curve and threshold operating point"
+                  aria-label="Live detection curve comparing contradictions caught versus false alarm rate"
                 >
                   <line
                     x1={32}
@@ -1640,7 +1623,7 @@ export function ChapterShortcutMirage({
                     fill="var(--ink-3)"
                     className="font-mono text-[9.5px]"
                   >
-                    False Positive Rate (0.0 → 1.0)
+                    False Alarm Rate (0.0 → 1.0)
                   </text>
                   <text
                     x={12}
@@ -1650,23 +1633,19 @@ export function ChapterShortcutMirage({
                     fill="var(--ink-3)"
                     className="font-mono text-[9.5px]"
                   >
-                    TPR
+                    Caught
                   </text>
                 </svg>
               </div>
 
-              {/* Proportional Confusion Spectrum Ribbon (Replaces 4 boxy cells!) */}
+              {/* Proportional Outcome Breakdown Ribbon */}
               <div className="border-t border-[var(--line)] pt-6">
                 <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.14em]">
                   <span className="text-[var(--ink-3)]">
-                    CONFUSION SPECTRUM @{" "}
-                    <span className="font-editorial text-[13px] italic normal-case text-[var(--ink)]">
-                      τ
-                    </span>{" "}
-                    = {threshold.toFixed(2)}
+                    RESULTS AT CUTOFF {threshold.toFixed(2)}
                   </span>
                   <span className="font-semibold text-[var(--verified)]">
-                    F1 {(activeSim.confusion.f1 * 100).toFixed(1)}%
+                    Balance (F1) {(activeSim.confusion.f1 * 100).toFixed(1)}%
                   </span>
                 </div>
 
@@ -1705,29 +1684,32 @@ export function ChapterShortcutMirage({
                   ))}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between font-mono text-xs tabular-nums">
+                <div className="mt-3 grid grid-cols-4 gap-2 font-mono tabular-nums">
                   {[
-                    { label: "TP", val: activeSim.confusion.tp, color: "var(--verified)" },
-                    { label: "FP", val: activeSim.confusion.fp, color: "var(--signal)" },
-                    { label: "FN", val: activeSim.confusion.fn, color: "var(--amber)" },
-                    { label: "TN", val: activeSim.confusion.tn, color: "var(--telemetry)" },
+                    { label: "Caught", code: "TP", val: activeSim.confusion.tp, color: "var(--verified)" },
+                    { label: "False Alarm", code: "FP", val: activeSim.confusion.fp, color: "var(--signal)" },
+                    { label: "Missed", code: "FN", val: activeSim.confusion.fn, color: "var(--amber)" },
+                    { label: "Cleared", code: "TN", val: activeSim.confusion.tn, color: "var(--telemetry)" },
                   ].map((c) => (
-                    <div key={c.label} className="flex items-baseline gap-1.5">
-                      <span
-                        className="text-[10px] font-semibold"
+                    <div key={c.code}>
+                      <div
+                        className="text-[9.5px] font-semibold leading-tight"
                         style={{ color: c.color }}
                       >
                         {c.label}
-                      </span>
-                      <span className="font-bold text-[var(--ink)]">{c.val}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-baseline gap-1">
+                        <span className="text-sm font-bold text-[var(--ink)]">{c.val}</span>
+                        <span className="text-[9px] text-[var(--ink-3)]">{c.code}</span>
+                      </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Per-Category AUC Hairline Tracks */}
+                {/* Per-Category Score Hairline Tracks */}
                 <div className="mt-6 space-y-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    Per-Category AUC vs. Paraphrases
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                    Score by Change Type (vs. Same-Meaning)
                   </div>
                   {(
                     [
@@ -1783,7 +1765,7 @@ export function ChapterShortcutMirage({
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-3">
                   <h3 className="font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
-                    Specimen Stream
+                    Sentence Pair Explorer
                   </h3>
                   <span className="font-mono text-xs tabular-nums text-[var(--ink-3)]">
                     {pairs.length} / {initialPairs.length}
@@ -1869,7 +1851,7 @@ export function ChapterShortcutMirage({
                     queryFilteredPairs(categoryFilter, clinicalOnly, next);
                   }, 180);
                 }}
-                placeholder="SQL ilike search (e.g. sedative, surgeon, Kelvin, num_03)…"
+                placeholder="Search sentences via SQL (e.g. sedative, surgeon, Kelvin, num_03)…"
                 className="w-full border-b border-[var(--line-strong)] bg-transparent py-2.5 pl-7 pr-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--ink)] focus:outline-none"
               />
             </div>
@@ -1902,7 +1884,7 @@ export function ChapterShortcutMirage({
                               : "var(--verified)",
                           }}
                         >
-                          {p.category}
+                          {CATEGORY_FILTER_LABELS[p.category]}
                         </span>
                         <span className="text-[var(--ink-3)]">· {p.domain}</span>
                         {noteCount > 0 && (
@@ -1917,10 +1899,10 @@ export function ChapterShortcutMirage({
                     </div>
                     <div className="shrink-0 text-right font-mono">
                       <div className="text-xs font-semibold tabular-nums text-[var(--ink)]">
-                        {p.cosine_similarity.toFixed(3)}
+                        sim {p.cosine_similarity.toFixed(3)}
                       </div>
                       <div className="text-[10px] tabular-nums text-[var(--ink-3)]">
-                        p {liveScore.toFixed(2)}
+                        risk {(liveScore * 100).toFixed(0)}%
                       </div>
                     </div>
                   </button>
@@ -1965,8 +1947,8 @@ export function ChapterShortcutMirage({
                     }
                   >
                     {selectedPair.is_contradiction
-                      ? "Ground Truth: Contradiction"
-                      : "Ground Truth: Paraphrase"}
+                      ? "Actual Label: Contradiction"
+                      : "Actual Label: Same Meaning"}
                   </span>
                 </div>
 
@@ -1979,7 +1961,7 @@ export function ChapterShortcutMirage({
                 <div className="grid grid-cols-3 gap-6 border-y border-[var(--line)] py-5">
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                      SONAR Cosine
+                      Embedding Similarity
                     </div>
                     <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--ink)]">
                       {selectedPair.cosine_similarity.toFixed(4)}
@@ -1987,7 +1969,7 @@ export function ChapterShortcutMirage({
                   </div>
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                      Linear Mirage
+                      Shortcut Risk Score
                     </div>
                     <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--amber)]">
                       {(selectedPair.linear_shortcut_score * 100).toFixed(1)}%
@@ -1995,7 +1977,7 @@ export function ChapterShortcutMirage({
                   </div>
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                      Fair Dist (<span className="normal-case">k=32</span>)
+                      Fair Detector Dist
                     </div>
                     <div className="mt-1 font-editorial text-3xl leading-none tabular-nums text-[var(--telemetry)]">
                       {selectedPair.ortho_k32_score.toFixed(4)}
@@ -2008,7 +1990,7 @@ export function ChapterShortcutMirage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
                       <MessageSquarePlus className="h-4 w-4 text-[var(--signal)]" />
-                      <span>Reviewer Rubric Notes (PostgreSQL CRUD)</span>
+                      <span>Reviewer Notes (Live Postgres CRUD)</span>
                     </div>
                     <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--verified)]">
                       <Database className="h-3 w-3" />
@@ -2094,7 +2076,7 @@ export function ChapterShortcutMirage({
                         type="text"
                         value={annNote}
                         onChange={(e) => setAnnNote(e.target.value)}
-                        placeholder={`Flag a failure mode on ${selectedPair.id} (min 3 chars)…`}
+                        placeholder={`Add a review note on ${selectedPair.id} (min 3 chars)…`}
                         maxLength={280}
                         className="flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--well)]/60 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--ink)] focus:outline-none"
                       />
@@ -2103,7 +2085,7 @@ export function ChapterShortcutMirage({
                         disabled={annSubmitting}
                         className="rounded-full bg-[var(--ink)] px-5 py-2 font-architect text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--bg)] transition hover:opacity-90 disabled:opacity-50"
                       >
-                        {annSubmitting ? "…" : "Persist"}
+                        {annSubmitting ? "…" : "Save Note"}
                       </button>
                     </div>
                     {annStatus && (
@@ -2132,11 +2114,11 @@ export function ChapterShortcutMirage({
           </div>
         </div>
 
-        {/* PERSISTED STRESS-TEST AUDIT RIBBON (Replaces literal HTML <table>!) */}
+        {/* SAVED STRESS-TEST RUNS RIBBON */}
         {savedRuns.length > 0 && (
           <div className="mt-14 border-t border-[var(--line)] pt-8">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
-              <span>Persisted Telemetry Ribbon · public.stress_test_runs</span>
+              <span>Saved Test Runs · public.stress_test_runs</span>
               <span>{savedRuns.length} logged</span>
             </div>
             <div className="mt-4 flex flex-wrap gap-3">
@@ -2154,16 +2136,13 @@ export function ChapterShortcutMirage({
                     }}
                   />
                   <span className="font-semibold text-[var(--ink)]">
-                    {r.probe_mode}
+                    {MODE_META[r.probe_mode]?.short ?? r.probe_mode}
                   </span>
                   <span className="tabular-nums text-[var(--ink-3)]">
-                    <span className="font-editorial text-[13px] italic text-[var(--ink-2)]">
-                      τ
-                    </span>
-                    ={Number(r.threshold).toFixed(2)}
+                    cutoff {Number(r.threshold).toFixed(2)}
                   </span>
                   <span className="tabular-nums text-[var(--ink)]">
-                    AUC {Number(r.computed_auc).toFixed(3)}
+                    score {Number(r.computed_auc).toFixed(3)}
                   </span>
                   <span className="hidden tabular-nums text-[var(--ink-3)] sm:inline">
                     {r.tp}/{r.fp}/{r.tn}/{r.fn}
@@ -2176,7 +2155,7 @@ export function ChapterShortcutMirage({
                         : "var(--verified)",
                     }}
                   >
-                    {r.identical_pair_flagged ? "FALSE POS" : "SAFE"}
+                    {r.identical_pair_flagged ? "FALSE ALARM" : "SAFE"}
                   </span>
                 </div>
               ))}

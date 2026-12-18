@@ -146,9 +146,9 @@ export function NetworkTraceDrawer() {
                     No client-side API calls captured yet
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
-                    Scrub the threshold τ, toggle probes, filter pairs, persist a
-                    rubric note, or trigger an endpoint in Chapter 04 to inspect
-                    live HTTPS &amp; SQL traces.
+                    Move the cutoff slider, switch classifiers, filter sentence
+                    pairs, save a review note, or run an endpoint in Section 04
+                    to inspect live HTTPS &amp; SQL requests.
                   </p>
                 </div>
               ) : (

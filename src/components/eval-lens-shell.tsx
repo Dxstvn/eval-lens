@@ -34,10 +34,10 @@ import type {
 } from "@/lib/types";
 
 const CHAPTERS = [
-  { id: "prologue", num: "00", label: "Prologue" },
-  { id: "chapter-01", num: "01", label: "Mirage" },
-  { id: "chapter-02", num: "02", label: "Manifold" },
-  { id: "chapter-03", num: "03", label: "Routing" },
+  { id: "prologue", num: "00", label: "Overview" },
+  { id: "chapter-01", num: "01", label: "Shortcuts" },
+  { id: "chapter-02", num: "02", label: "Collapse" },
+  { id: "chapter-03", num: "03", label: "Agents" },
   { id: "chapter-04", num: "04", label: "Stack" },
 ] as const;
 
@@ -50,24 +50,24 @@ const HERO_MODES: Array<{
 }> = [
   {
     id: "isotropic",
-    label: "70.9% Bloom",
-    metric: "eRank 70.9%",
+    label: "Healthy (70.9%)",
+    metric: "70.9% space used",
     tone: "var(--verified)",
-    caption: "Full-rank isotropic manifold · 0.536 CKNNA@10 vs DINOv2",
+    caption: "Outputs spread across dimensions · 0.536 vision match",
   },
   {
     id: "collapsed",
-    label: "9.2% Collapse",
-    metric: "σ₁ = 99.5% var",
+    label: "Collapsed (9.2%)",
+    metric: "99.5% on 1 line",
     tone: "var(--signal)",
-    caption: "Silent 1D rank collapse · loss fell while geometry snapped",
+    caption: "Hidden collapse · loss fell while outputs flattened to 1 line",
   },
   {
     id: "mirage",
-    label: "0.947 Mirage",
-    metric: "99.4% Identical FP",
+    label: "Shortcut (0.947)",
+    metric: "99.4% false alarm",
     tone: "var(--amber)",
-    caption: "Contradictions sit closer than paraphrases · inverted weights",
+    caption: "Contradictions sit closer · classifier cheated by flipping rule",
   },
 ];
 
@@ -320,37 +320,37 @@ function EvalLensInner({
     {
       chapter: "chapter-01",
       num: "01",
-      kicker: "SHORTCUT MIRAGE",
+      kicker: "FAKE HIGH SCORE",
       metric: "0.947 → 0.316",
       caption:
-        "SONAR role-swap collapse once negative-weight cheat is blocked",
+        "Contradiction score plunged once we blocked a detector's shortcut",
       tone: "var(--signal)",
     },
     {
       chapter: "chapter-02",
       num: "02",
-      kicker: "ZERO-IMAGE GROUNDING",
+      kicker: "TEXT-TO-VISION",
       metric: "0.536 vs 0.426",
       caption:
-        "Compact JEPA-style encoder vs. FLOP-matched Causal LLM (CKNNA@10)",
+        "Text-only JEPA-style encoder beat a same-compute LLM on visual concepts",
       tone: "var(--verified)",
     },
     {
       chapter: "chapter-02",
       num: "02B",
-      kicker: "COLLAPSE AUTOPSY",
+      kicker: "HIDDEN COLLAPSE",
       metric: "9.2% → 70.9%",
       caption:
-        "Backbone effective rank restored after curing 99.5%-var 1D spike",
+        "Usable output spread restored after fixing a hidden 1-line collapse bug",
       tone: "var(--telemetry)",
     },
     {
       chapter: "chapter-03",
       num: "03",
-      kicker: "RISK & RETRIEVAL",
+      kicker: "AGENTS & SEARCH",
       metric: "100% · 36/36",
       caption:
-        "Expected-utility action routing & zero-overlap hybrid binding",
+        "Cost-aware agent decisions & exact document search without chunk overlap",
       tone: "var(--amber)",
     },
   ];
@@ -364,7 +364,7 @@ function EvalLensInner({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[var(--ink)] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:font-semibold focus:text-[var(--bg)]"
       >
-        Skip to diagnostic chapters
+        Skip to main content
       </a>
 
       {/* BESPOKE FLOATING EDITORIAL MASTHEAD */}
@@ -405,7 +405,7 @@ function EvalLensInner({
 
             {/* Floating Sculptural Chapter Rail (Desktop) */}
             <nav
-              aria-label="Monograph Chapters"
+              aria-label="Walkthrough Sections"
               className="hidden items-center gap-0.5 rounded-full border border-[var(--line)] px-1.5 py-1 backdrop-blur-xl lg:flex"
               style={{ backgroundColor: "var(--nav-pill)" }}
             >
@@ -525,16 +525,16 @@ function EvalLensInner({
               <div className="hero-eyebrow flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <span className="inline-flex items-center gap-2 text-[var(--verified)]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--verified)]" />
-                  DIAGNOSTIC MONOGRAPH
+                  INTERACTIVE AI AUDIT
                 </span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>75 EXACT PAIRS</span>
+                <span>75 SENTENCE PAIRS</span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span>37.65 PF PARITY</span>
+                <span>EQUAL-COMPUTE TESTS</span>
                 <span className="hidden sm:inline" aria-hidden="true">
                   /
                 </span>
@@ -550,17 +550,17 @@ function EvalLensInner({
                 </span>
                 <span className="block overflow-hidden pb-2">
                   <span className="hero-line-inner block">
-                    Inspect the geometry.
+                    Look under the hood.
                   </span>
                 </span>
               </h1>
 
               <p className="hero-sub-item mt-7 max-w-xl text-base leading-relaxed text-[var(--ink-2)] sm:text-[1.08rem]">
-                An interactive full-stack evaluation lab dissecting four real ML
-                failure modes — embedding shortcut mirages, silent
-                representation collapse, asymmetric-risk decision routing, and
-                chunk-overlap echo traps — wired live to parameterized
-                PostgreSQL 17 queries and inspectable HTTPS REST endpoints.
+                An interactive full-stack lab walking through four ways AI
+                models fool standard tests — fake high accuracy scores, hidden
+                model collapse, high-stakes agent mistakes, and document search
+                bugs — powered live by PostgreSQL 17 and inspectable HTTPS REST
+                APIs.
               </p>
 
               <div className="hero-sub-item mt-9 flex flex-wrap items-center gap-3.5">
@@ -569,7 +569,7 @@ function EvalLensInner({
                   onClick={() => scrollTo("chapter-01")}
                   className="group inline-flex items-center gap-3 rounded-full bg-[var(--ink)] px-7 py-3.5 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--bg)] transition hover:opacity-90"
                 >
-                  <span>Begin the Diagnostic</span>
+                  <span>Explore the 4 Findings</span>
                   <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
                 </button>
 
@@ -579,7 +579,7 @@ function EvalLensInner({
                   className="inline-flex items-center gap-2 rounded-full border border-[var(--line-strong)] px-5 py-3.5 font-mono text-xs text-[var(--ink)] transition hover:bg-[var(--well)]/70"
                 >
                   <Command className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-                  <span>Command Center</span>
+                  <span>Quick Jump</span>
                 </button>
 
                 <span className="font-mono text-[11px] text-[var(--ink-3)] sm:ml-1">
@@ -598,8 +598,8 @@ function EvalLensInner({
                 <span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]">
                   <Move3d className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
                   <span>
-                    Drag to orbit
-                    <span className="hidden sm:inline"> · Hover to refract</span>
+                    Drag to rotate
+                    <span className="hidden sm:inline"> · Hover to ripple</span>
                   </span>
                 </span>
                 <span
@@ -725,7 +725,7 @@ function EvalLensInner({
                 </span>
               </div>
               <div className="mt-1 font-mono text-[11px] text-[var(--ink-3)]">
-                ML Evaluation &amp; Full-Stack Diagnostics Monograph
+                AI Evaluation &amp; Full-Stack Diagnostics Lab
               </div>
             </div>
           </div>

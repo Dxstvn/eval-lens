@@ -191,9 +191,9 @@ export function Manifold3DCanvas({
       ctx.fillStyle = accent;
       ctx.globalAlpha = 0.92;
       ctx.font = '600 11px "IBM Plex Mono", ui-monospace, monospace';
-      const labelX = Math.max(14, Math.min(width - 24, a1.px + 6));
+      const labelX = Math.max(14, Math.min(width - 46, a1.px + 6));
       const labelY = Math.max(18, Math.min(height - 12, a1.py - 4));
-      ctx.fillText("σ₁", labelX, labelY);
+      ctx.fillText("Axis 1", labelX, labelY);
       ctx.restore();
 
       // Interpolate each vector between 1D collapse spike and isotropic sphere
@@ -314,7 +314,7 @@ export function Manifold3DCanvas({
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Interactive 3D semantic manifold sphere. Drag to orbit and inspect effective rank bloom."
+      aria-label="Interactive 3D visualization of model output spread. Drag to rotate and compare 1-line collapse versus healthy spread."
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         orbitRef.current.dragging = true;

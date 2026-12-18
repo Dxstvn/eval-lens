@@ -55,48 +55,48 @@ export function CommandPalette({
     () => [
       {
         id: "nav-00",
-        group: "Chapters",
-        label: "Prologue — Evaluation Monograph Overview",
+        group: "Sections",
+        label: "Overview — 4 Ways AI Benchmarks Mislead",
         hint: "00",
         icon: Command,
         onSelect: () => onScrollTo("prologue"),
       },
       {
         id: "nav-01",
-        group: "Chapters",
-        label: "Chapter 01 — The 0.947 Mirage (SONAR 75-Pair Lab)",
+        group: "Sections",
+        label: "Section 01 — Fake 0.947 Score (75 Sentence Pairs)",
         hint: "01",
         icon: FlaskConical,
         onSelect: () => onScrollTo("chapter-01"),
       },
       {
         id: "nav-02",
-        group: "Chapters",
-        label: "Chapter 02 — Silent Collapse & DINOv2 Grounding",
+        group: "Sections",
+        label: "Section 02 — Hidden Collapse & Vision Alignment",
         hint: "02",
         icon: Eye,
         onSelect: () => onScrollTo("chapter-02"),
       },
       {
         id: "nav-03",
-        group: "Chapters",
-        label: "Chapter 03 — Asymmetric Risk & Zero-Overlap Retrieval",
+        group: "Sections",
+        label: "Section 03 — Cost-Aware Agents & Zero-Overlap Search",
         hint: "03",
         icon: Scale,
         onSelect: () => onScrollTo("chapter-03"),
       },
       {
         id: "nav-04",
-        group: "Chapters",
-        label: "Chapter 04 — Live PostgreSQL 17 & HTTPS Command Center",
+        group: "Sections",
+        label: "Section 04 — Live PostgreSQL 17 & HTTPS API Console",
         hint: "04",
         icon: Server,
         onSelect: () => onScrollTo("chapter-04"),
       },
       {
         id: "act-clinical",
-        group: "Diagnostic Actions",
-        label: "Filter 75-Pair SQL Ledger → Clinical / Medicine Slice (5)",
+        group: "Quick Actions",
+        label: "Filter 75 Sentence Pairs → Medical / Clinical Examples (5)",
         hint: "GET /api/pairs",
         icon: Stethoscope,
         onSelect: () => {
@@ -106,8 +106,8 @@ export function CommandPalette({
       },
       {
         id: "act-probe-mirage",
-        group: "Diagnostic Actions",
-        label: "Activate Linear Mirage Probe (0.947 AUC · 99.4% FP)",
+        group: "Quick Actions",
+        label: "Try Shortcut Classifier (0.947 Score · 99.4% False Alarm)",
         hint: "POST /api/probes/simulate",
         icon: FlaskConical,
         onSelect: () => {
@@ -117,8 +117,8 @@ export function CommandPalette({
       },
       {
         id: "act-probe-fair",
-        group: "Diagnostic Actions",
-        label: "Activate Fair Sign-Constrained Probe (k=32 · 0.612 AUC)",
+        group: "Quick Actions",
+        label: "Try Fair Classifier (Blocks Shortcut · 0.612 True Score)",
         hint: "POST /api/probes/simulate",
         icon: FlaskConical,
         onSelect: () => {
@@ -129,7 +129,7 @@ export function CommandPalette({
       {
         id: "act-health",
         group: "Live HTTPS API",
-        label: "Execute Live DB & TLS Health Check",
+        label: "Run Live Database & TLS Health Check",
         hint: "GET /api/health",
         icon: Terminal,
         onSelect: () => {
@@ -140,7 +140,7 @@ export function CommandPalette({
       {
         id: "act-zod",
         group: "Live HTTPS API",
-        label: "Execute Zod 400 Validation Proof",
+        label: "Test Zod 400 Validation Error",
         hint: "POST /api/annotations",
         icon: Terminal,
         onSelect: () => {
@@ -151,7 +151,7 @@ export function CommandPalette({
       {
         id: "sys-trace",
         group: "Workspace",
-        label: "Open Live HTTPS & PostgreSQL Trace Waterfall",
+        label: "Open Live API & SQL Request Waterfall",
         hint: "Drawer",
         icon: Activity,
         onSelect: onOpenTrace,
@@ -159,7 +159,7 @@ export function CommandPalette({
       {
         id: "sys-theme",
         group: "Workspace",
-        label: dark ? "Switch to Archival Paper (Light Mode)" : "Switch to Obsidian Lab (Dark Mode)",
+        label: dark ? "Switch to Light Mode" : "Switch to Dark Mode",
         hint: "Theme",
         icon: dark ? Sun : Moon,
         onSelect: onToggleTheme,
@@ -254,7 +254,7 @@ export function CommandPalette({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Jump to chapter, switch probe, run API call, toggle theme…"
+                placeholder="Jump to a section, switch classifier, run an API call, toggle theme…"
                 className="flex-1 bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
               />
               <kbd className="rounded border border-[var(--line)] bg-[var(--well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
@@ -307,7 +307,7 @@ export function CommandPalette({
 
             <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--well)]/45 px-4 py-2 font-mono text-[10px] text-[var(--ink-3)]">
               <span>↑↓ Navigate · ↵ Execute</span>
-              <span className="font-architect uppercase tracking-[0.14em]">EvalLens Command Center</span>
+              <span className="font-architect uppercase tracking-[0.14em]">EvalLens Quick Jump</span>
             </div>
           </motion.div>
         </div>

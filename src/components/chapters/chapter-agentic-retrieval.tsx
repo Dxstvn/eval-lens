@@ -18,6 +18,19 @@ import type { AgenticBenchmarkRow } from "@/lib/types";
 
 type RetrievalArmKey = "ret_fixed60" | "ret_dense_only" | "ret_hybrid_zero_ov";
 
+const ACTION_DISPLAY = {
+  emit: "Answer Now",
+  tool: "Call Tool",
+  reason: "Think More",
+  abstain: "Escalate",
+} as const;
+
+const RETRIEVAL_ARM_LABELS: Record<RetrievalArmKey, string> = {
+  ret_fixed60: "Hard 60-Token Cutoff",
+  ret_dense_only: "8-Token Overlap + Vector Search",
+  ret_hybrid_zero_ov: "Clean Structural Splits (0 Overlap) + Hybrid Search",
+};
+
 const SAMPLE_EPISODES = [
   { id: "ep-01", conf: 0.91, ood: 0.14, domain: "Clinical dosing" },
   { id: "ep-02", conf: 0.84, ood: 0.22, domain: "SQL aggregation" },
@@ -25,7 +38,7 @@ const SAMPLE_EPISODES = [
   { id: "ep-04", conf: 0.65, ood: 0.36, domain: "API schema lookup" },
   { id: "ep-05", conf: 0.56, ood: 0.26, domain: "Multi-step math" },
   { id: "ep-06", conf: 0.44, ood: 0.19, domain: "Code trace" },
-  { id: "ep-07", conf: 0.88, ood: 0.68, domain: "OOD drug interaction" },
+  { id: "ep-07", conf: 0.88, ood: 0.68, domain: "Unseen drug interaction" },
   { id: "ep-08", conf: 0.78, ood: 0.77, domain: "Unseen legal clause" },
   { id: "ep-09", conf: 0.34, ood: 0.52, domain: "Ambiguous date" },
   { id: "ep-10", conf: 0.61, ood: 0.58, domain: "Stale ticker quote" },
@@ -61,15 +74,15 @@ const RETRIEVAL_ARM_DEMO: Record<
   }
 > = {
   ret_fixed60: {
-    short: "Fixed 60-Tok Window",
+    short: "60-Token Cutoff",
     overlapLabel: "Hard 60-token cutoff",
-    verdict: "0 / 36 BOUND · NEEDLE TRUNCATED",
+    verdict: "0 / 36 FOUND · ANSWER CUT OFF",
     tone: "var(--signal)",
-    topChunkTitle: "Chunk #1 (Preamble Header Only)",
-    topChunkScore: "0.71 dense · MISS",
+    topChunkTitle: "Chunk #1 (Intro Header Only)",
+    topChunkScore: "0.71 vector · MISS",
     topChunkIsNeedle: false,
     explanation:
-      "Hard 60-token truncation drops everything past Section 1. The actual liability cap clause buried at token 248 never enters the retrieval index.",
+      "Cutting off text at 60 tokens drops everything past Section 1. The actual $250,000 liability cap buried near token 248 never enters the search index at all.",
     chunks: [
       {
         id: "c1",
@@ -77,11 +90,11 @@ const RETRIEVAL_ARM_DEMO: Record<
         text: 'agreement_id: "MSA-2026-09" · Section 1: General Definitions & Priority-1 SLA Scope. Applies to enterprise inference endpoints under governed latency schedules.',
         rank: 1,
         score: "0.71",
-        tag: "DECOY HEADER",
+        tag: "HEADER ONLY",
       },
       {
         id: "c2",
-        label: "Tokens 61–312 (Truncated / Dropped)",
+        label: "Tokens 61–312 (Cut Off / Dropped)",
         text: 'Section 4.2 · Liability Indemnity Schedule: { "priority_tier": "P1", "maximum_indemnity_cap_usd": 250000, "escalation_window_min": 15 } — governs all P1 SLA breach payouts.',
         isNeedle: true,
         isTruncated: true,
@@ -92,15 +105,15 @@ const RETRIEVAL_ARM_DEMO: Record<
     ],
   },
   ret_dense_only: {
-    short: "Overlap = 8 + Dense",
-    overlapLabel: "overlap = 8 tokens · dense cosine",
-    verdict: "18 / 36 BOUND · 17.54% ECHO HIJACK",
+    short: "Overlap = 8 + Vector",
+    overlapLabel: "overlap = 8 tokens · vector search",
+    verdict: "18 / 36 FOUND · 17.54% ECHO HIJACK",
     tone: "var(--amber)",
-    topChunkTitle: "Chunk #2 (Boundary Echo Decoy)",
-    topChunkScore: "0.94 dense · ECHO HIJACK",
+    topChunkTitle: "Chunk #2 (Wrong Chunk — Echo Trap)",
+    topChunkScore: "0.94 vector · ECHO HIJACK",
     topChunkIsNeedle: false,
     explanation:
-      "Sliding 8-token overlap copies boundary phrases across adjacent splits — giving Chunk 2 double 'Priority-1 SLA' overlap phrases that produce near-1.0 self-similarity and hijack dense Rank #1 away from Chunk 3's true JSON value.",
+      'Repeating 8 tokens across chunk edges copies the "Priority-1 SLA" phrase onto both ends of Chunk #2. That doubled phrase inflates its vector similarity to 0.94 — stealing Rank #1 away from Chunk #3, which holds the real $250,000 JSON value.',
     chunks: [
       {
         id: "c1",
@@ -109,7 +122,7 @@ const RETRIEVAL_ARM_DEMO: Record<
         overlapTail: "Priority-1 SLA uptime reporting schedule and governance",
         rank: 2,
         score: "0.86",
-        tag: "ECHO TAIL",
+        tag: "REPEATED TAIL",
       },
       {
         id: "c2",
@@ -123,7 +136,7 @@ const RETRIEVAL_ARM_DEMO: Record<
       },
       {
         id: "c3",
-        label: "Chunk 03 · tokens 241–312 (True Needle)",
+        label: "Chunk 03 · tokens 241–312 (Actual Answer)",
         overlapLead: "Priority-1 SLA breach liability indemnity cap schedule",
         text: '{ "priority_tier": "P1", "maximum_indemnity_cap_usd": 250000, "escalation_window_min": 15 }',
         isNeedle: true,
@@ -134,19 +147,19 @@ const RETRIEVAL_ARM_DEMO: Record<
     ],
   },
   ret_hybrid_zero_ov: {
-    short: "Overlap = 0 + Hybrid",
-    overlapLabel: "overlap = 0 · structure-first + BM25/Dense",
-    verdict: "36 / 36 BOUND · −46.2% ECHO HIJACK",
+    short: "No Overlap + Hybrid",
+    overlapLabel: "overlap = 0 · headings/JSON + keyword/vector",
+    verdict: "36 / 36 FOUND · −46.2% ECHO HIJACK",
     tone: "var(--verified)",
-    topChunkTitle: "Clause 4.2 (Exact Indemnity Cap)",
-    topChunkScore: "0.97 hybrid · EXACT BIND",
+    topChunkTitle: "Clause 4.2 (Exact $250k Cap)",
+    topChunkScore: "0.97 hybrid · EXACT MATCH",
     topChunkIsNeedle: true,
     explanation:
-      "Splitting strictly on structural headings & JSON object boundaries removes duplicate boundary tokens completely (0 overlap). Hybrid BM25 + dense retrieval locks Rank #1 onto the exact $250,000 cap clause.",
+      "Splitting cleanly on headings and JSON object boundaries removes duplicate border text completely (0 overlap). Pairing keyword search (BM25) with vector search locks Rank #1 onto the exact $250,000 cap clause.",
     chunks: [
       {
         id: "c1",
-        label: "Clause 01 · Structural Header (0 overlap)",
+        label: "Section 01 · Document Header (0 overlap)",
         text: 'agreement_id: "MSA-2026-09" · Section 1: General Definitions & Priority-1 SLA Scope for governed enterprise workloads.',
         rank: 3,
         score: "0.49",
@@ -154,7 +167,7 @@ const RETRIEVAL_ARM_DEMO: Record<
       },
       {
         id: "c2",
-        label: "Clause 02 · Audit Retention (0 overlap)",
+        label: "Section 03 · Audit Retention (0 overlap)",
         text: "Section 3 · Compliance: Quarterly reviews verify uptime reporting cadence and audit log retention across regional replicas.",
         rank: 2,
         score: "0.52",
@@ -162,7 +175,7 @@ const RETRIEVAL_ARM_DEMO: Record<
       },
       {
         id: "c3",
-        label: "Clause 03 · Section 4.2 Indemnity JSON (0 overlap)",
+        label: "Section 4.2 · Indemnity JSON (0 overlap)",
         text: 'Section 4.2 · Liability Indemnity Schedule: { "priority_tier": "P1", "maximum_indemnity_cap_usd": 250000, "escalation_window_min": 15 }',
         isNeedle: true,
         rank: 1,
@@ -269,10 +282,6 @@ export function ChapterAgenticRetrieval({
     return () => ctx.revert();
   }, [activeArm]);
 
-  const routingRows = useMemo(
-    () => benchmarks.filter((b) => b.suite === "action_routing_124"),
-    [benchmarks]
-  );
   const retrievalRows = useMemo(
     () => benchmarks.filter((b) => b.suite === "long_doc_retrieval_36"),
     [benchmarks]
@@ -294,21 +303,21 @@ export function ChapterAgenticRetrieval({
     return [
       {
         id: "route_static",
-        name: "Static Conformal Thresholds",
+        name: "Fixed Cutoff Rules",
         accuracy: 44.0,
         utility: staticUtil,
         tone: "var(--signal)",
       },
       {
         id: "route_argmax_ce",
-        name: "Argmax Classification (CE)",
+        name: "Standard Classifier (Most Likely)",
         accuracy: 76.0,
         utility: argmaxUtil,
         tone: "var(--amber)",
       },
       {
         id: "route_utility_mse",
-        name: "Expected-Utility + Safety Mask",
+        name: "Cost-Aware Router + Safety Guard",
         accuracy: 100.0,
         utility: utilityMseUtil,
         tone: "var(--verified)",
@@ -417,33 +426,33 @@ export function ChapterAgenticRetrieval({
           <div className="ch3-reveal lg:col-span-8">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
               <span className="font-semibold text-[var(--amber)]">
-                03 / AGENTIC SAFETY &amp; RETRIEVAL
+                03 / AI AGENTS &amp; DOCUMENT SEARCH
               </span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>124 EPISODES</span>
+              <span>124 TEST SCENARIOS</span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>36 LONG-DOC RECORDS</span>
+              <span>36 LONG DOCUMENTS</span>
             </div>
             <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
-              Asymmetric stakes,{" "}
+              High-stakes decisions,{" "}
               <em className="italic text-[var(--amber)]">zero-echo</em>{" "}
-              retrieval.
+              search.
             </h2>
           </div>
           <p className="ch3-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            Two production failure modes where symmetric ML defaults break
-            silently: argmax action classifiers ignore skewed hallucination
-            costs, and overlapping chunk windows echo their own boundary tokens
-            to hijack dense retrieval.
+            Two everyday AI defaults that fail in production: standard agent
+            routers ignore how costly a wrong answer is, and overlapping text
+            chunks repeat border phrases that trick vector search into picking
+            the wrong section.
           </p>
         </div>
       </div>
 
-      {/* STAGE 3A: FULL-BLEED OPEN-AIR DIRECT-MANIPULATION BAYES POLICY FIELD */}
+      {/* STAGE 3A: FULL-BLEED OPEN-AIR DIRECT-MANIPULATION DECISION POLICY FIELD */}
       <div
         className="border-y border-[var(--line)] py-14 sm:py-20"
         style={{ backgroundColor: "var(--bg-band)" }}
@@ -454,24 +463,24 @@ export function ChapterAgenticRetrieval({
               <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em]">
                 <span className="inline-flex items-center gap-1.5 text-[var(--verified)]">
                   <Scale className="h-3.5 w-3.5" />
-                  124 Real Episodes · 4 Agent Actions
+                  124 Real Scenarios · 4 Possible Actions
                 </span>
                 <span className="text-[var(--ink-3)]">/</span>
                 <span className="inline-flex items-center gap-1 text-[var(--telemetry)]">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  0.871 OOD Abstention AUROC
+                  0.871 Unfamiliar-Input Detection
                 </span>
               </div>
               <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
-                Decision-Theoretic Action Routing Under Skewed Cost Matrices
+                Cost-Aware Agent Routing: When to Answer, Call a Tool, or Escalate
               </h3>
             </div>
-            <div className="font-mono text-xs tabular-nums text-[var(--ink-2)]">
-              Oracle Net Utility:{" "}
+            <div className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[var(--ink-2)]">
+              Net Value:{" "}
               <strong className="text-sm text-[var(--verified)]">
                 {simulatedUtilities[2].utility.toFixed(1)}%
               </strong>{" "}
-              vs. Argmax{" "}
+              vs. Standard{" "}
               <strong className="text-sm text-[var(--amber)]">
                 {simulatedUtilities[1].utility.toFixed(1)}%
               </strong>
@@ -479,16 +488,16 @@ export function ChapterAgenticRetrieval({
           </div>
 
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* LEFT 7 COLS: Live Direct-Manipulation 2D Bayes Decision Surface */}
+            {/* LEFT 7 COLS: Live Direct-Manipulation 2D Policy Surface */}
             <div className="lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                 <span className="inline-flex items-center gap-1.5">
                   <Crosshair className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-                  Click or drag live probe (✦) anywhere on the policy field
+                  Click or drag the crosshair anywhere to test a scenario
                 </span>
                 <span className="tabular-nums text-[var(--ink-2)]">
-                  Emit {actionCounts.emit} · Tool {actionCounts.tool} · Reason{" "}
-                  {actionCounts.reason} · Abstain {actionCounts.abstain}
+                  Answer {actionCounts.emit} · Tool {actionCounts.tool} · Think{" "}
+                  {actionCounts.reason} · Escalate {actionCounts.abstain}
                 </span>
               </div>
 
@@ -499,10 +508,10 @@ export function ChapterAgenticRetrieval({
                       {hoveredEp.id} · {hoveredEp.domain}
                     </div>
                     <div className="mt-0.5 text-[var(--ink-2)]">
-                      conf {(hoveredEp.conf * 100).toFixed(0)}% · ood{" "}
+                      Confidence {(hoveredEp.conf * 100).toFixed(0)}% · Unfamiliar{" "}
                       {(hoveredEp.ood * 100).toFixed(0)}% →{" "}
                       <span className="font-bold uppercase text-[var(--ink)]">
-                        {classifyEpisode(hoveredEp.conf, hoveredEp.ood)}
+                        {ACTION_DISPLAY[classifyEpisode(hoveredEp.conf, hoveredEp.ood)]}
                       </span>
                     </div>
                   </div>
@@ -515,7 +524,7 @@ export function ChapterAgenticRetrieval({
                   style={{ touchAction: "none" }}
                   className="h-auto w-full cursor-crosshair touch-none select-none outline-none"
                   role="application"
-                  aria-label="Interactive 2D Bayes-optimal decision boundary surface across confidence and OOD uncertainty. Click, drag, or use arrow keys to move the live probe crosshair."
+                  aria-label="Interactive 2D decision map comparing model confidence against unfamiliarity risk. Click, drag, or use arrow keys to test what action the agent picks."
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
                     draggingProbeRef.current = true;
@@ -625,7 +634,7 @@ export function ChapterAgenticRetrieval({
                     fill="var(--signal)"
                     className="font-mono text-[9.5px] font-bold uppercase tracking-[0.12em]"
                   >
-                    Abstain / Escalate (Safety Mask)
+                    Escalate / Decline (Safety Guard)
                   </text>
                   <text
                     x={dpLeft + 8}
@@ -633,7 +642,7 @@ export function ChapterAgenticRetrieval({
                     fill="var(--amber)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
-                    Reason
+                    Think More
                   </text>
                   <text
                     x={toolX + 8}
@@ -644,12 +653,12 @@ export function ChapterAgenticRetrieval({
                     Call Tool
                   </text>
                   <text
-                    x={Math.min(dpRight - 36, emitX + 8)}
+                    x={Math.min(dpRight - 44, emitX + 8)}
                     y={dpBottom - 10}
                     fill="var(--verified)"
                     className="font-mono text-[9px] font-bold uppercase"
                   >
-                    Emit
+                    Answer
                   </text>
 
                   {/* 14 sample episodes */}
@@ -671,7 +680,7 @@ export function ChapterAgenticRetrieval({
                         key={ep.id}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${ep.id} (${ep.domain}), confidence ${(ep.conf * 100).toFixed(0)}%, OOD risk ${(ep.ood * 100).toFixed(0)}%, routed to ${act}`}
+                        aria-label={`${ep.id} (${ep.domain}), confidence ${(ep.conf * 100).toFixed(0)}%, unfamiliarity ${(ep.ood * 100).toFixed(0)}%, routed to ${ACTION_DISPLAY[act]}`}
                         cx={cx}
                         cy={cy}
                         r={isHover ? 6.2 : 4.2}
@@ -695,7 +704,7 @@ export function ChapterAgenticRetrieval({
                         onBlur={() => setHoveredEpId(null)}
                         className="cursor-pointer outline-none"
                       >
-                        <title>{`${ep.id} (${ep.domain}) · conf ${(ep.conf * 100).toFixed(0)}% · ood ${(ep.ood * 100).toFixed(0)}% → ${act.toUpperCase()}`}</title>
+                        <title>{`${ep.id} (${ep.domain}) · Confidence ${(ep.conf * 100).toFixed(0)}% · Unfamiliar ${(ep.ood * 100).toFixed(0)}% → ${ACTION_DISPLAY[act].toUpperCase()}`}</title>
                       </circle>
                     );
                   })}
@@ -758,7 +767,7 @@ export function ChapterAgenticRetrieval({
                     fill="var(--ink-3)"
                     className="font-mono text-[9.5px] uppercase tracking-[0.14em]"
                   >
-                    Model Answer Confidence (0% → 100%)
+                    Model Confidence (0% → 100%)
                   </text>
                   <text
                     x={14}
@@ -768,52 +777,52 @@ export function ChapterAgenticRetrieval({
                     fill="var(--ink-3)"
                     className="font-mono text-[9.5px] uppercase tracking-[0.14em]"
                   >
-                    OOD / Epistemic Risk
+                    Unfamiliarity / Risk (OOD)
                   </text>
                 </svg>
               </div>
             </div>
 
-            {/* RIGHT 5 COLS: Cost Matrix Controls + Live Probe Verdict + Diverging Utility */}
+            {/* RIGHT 5 COLS: Tradeoff Controls + Live Verdict + Diverging Value */}
             <div className="flex flex-col justify-between gap-7 lg:col-span-5 lg:border-l lg:border-[var(--line)] lg:pl-10">
-              {/* Live Interactive Probe Verdict Readout */}
+              {/* Live Interactive Scenario Verdict Readout */}
               <div
                 className="flex items-center justify-between gap-3 border-l-2 py-1 pl-4"
                 style={{ borderColor: probeActionColor }}
               >
                 <div>
                   <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    Live Probe Coordinates
+                    Test Scenario Input
                   </div>
                   <div className="mt-1 font-mono text-xs tabular-nums text-[var(--ink)]">
-                    Conf <strong>{(probePt.conf * 100).toFixed(0)}%</strong> · OOD{" "}
+                    Confidence <strong>{(probePt.conf * 100).toFixed(0)}%</strong> · Unfamiliar{" "}
                     <strong>{(probePt.ood * 100).toFixed(0)}%</strong>
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    Optimal Action
+                    Chosen Action
                   </div>
                   <div
                     className="font-editorial text-2xl leading-none uppercase"
                     style={{ color: probeActionColor }}
                   >
-                    {probeAction === "tool" ? "Call Tool" : probeAction}
+                    {ACTION_DISPLAY[probeAction]}
                   </div>
                 </div>
               </div>
 
-              {/* Cost Matrix Sliders */}
+              {/* Risk & Latency Tradeoff Sliders */}
               <div className="space-y-5">
                 <div className="flex items-center gap-2 font-architect text-xs font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--amber)]" />
-                  <span>Cost Matrix Controls</span>
+                  <span>Risk &amp; Latency Tradeoffs</span>
                 </div>
 
                 <div>
                   <div className="mb-2 flex items-baseline justify-between text-xs">
                     <span className="text-[var(--ink-2)]">
-                      Hallucination Penalty Multiplier
+                      Cost of a Wrong Answer
                     </span>
                     <span className="font-mono text-sm font-bold tabular-nums text-[var(--signal)]">
                       {hallucinationCost.toFixed(1)}× stakes
@@ -825,23 +834,23 @@ export function ChapterAgenticRetrieval({
                     max={10}
                     step={0.5}
                     value={hallucinationCost}
-                    aria-label="Hallucination penalty multiplier"
+                    aria-label="Cost of a wrong answer multiplier"
                     onChange={(e) =>
                       setHallucinationCost(parseFloat(e.target.value))
                     }
                     className="precision-slider w-full"
                   />
                   <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
-                    <span>1× casual</span>
-                    <span>4× benchmark</span>
-                    <span>10× clinical</span>
+                    <span>1× low stakes</span>
+                    <span>4× default</span>
+                    <span>10× critical</span>
                   </div>
                 </div>
 
                 <div>
                   <div className="mb-2 flex items-baseline justify-between text-xs">
                     <span className="text-[var(--ink-2)]">
-                      External Deterministic Tool Cost
+                      Cost / Latency of Calling a Tool
                     </span>
                     <span className="font-mono text-sm font-bold tabular-nums text-[var(--telemetry)]">
                       {toolLatencyCost.toFixed(2)}
@@ -853,28 +862,27 @@ export function ChapterAgenticRetrieval({
                     max={0.45}
                     step={0.05}
                     value={toolLatencyCost}
-                    aria-label="External tool call cost"
+                    aria-label="Tool call latency cost"
                     onChange={(e) =>
                       setToolLatencyCost(parseFloat(e.target.value))
                     }
                     className="precision-slider w-full"
                   />
                   <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
-                    <span>0.05 cheap</span>
-                    <span>0.15 baseline</span>
-                    <span>0.45 expensive</span>
+                    <span>0.05 fast</span>
+                    <span>0.15 default</span>
+                    <span>0.45 slow</span>
                   </div>
                 </div>
               </div>
 
-              {/* Diverging Oracle Net Utility Tracks */}
+              {/* Diverging Net Value Tracks */}
               <div className="space-y-3.5 border-t border-[var(--line)] pt-5">
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                  <span>Oracle Net Utility (124 Episodes)</span>
-                  <span>Zero-line = 0%</span>
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                  <span>Net Value Captured (124 Scenarios)</span>
+                  <span>Break-even = 0%</span>
                 </div>
-                {simulatedUtilities.map((arm, idx) => {
-                  const pgRow = routingRows[idx];
+                {simulatedUtilities.map((arm) => {
                   const zeroMark = 45;
                   const isPos = arm.utility >= 0;
                   const barLeft = isPos
@@ -887,7 +895,7 @@ export function ChapterAgenticRetrieval({
                     <div key={arm.id} className="space-y-1.5">
                       <div className="flex items-baseline justify-between gap-2 text-xs">
                         <span className="font-medium text-[var(--ink)]">
-                          {pgRow?.arm_label ?? arm.name}
+                          {arm.name}
                         </span>
                         <NumberTicker
                           value={arm.utility}
@@ -931,19 +939,21 @@ export function ChapterAgenticRetrieval({
             <div className="flex flex-wrap items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.18em]">
               <span className="inline-flex items-center gap-1.5 text-[var(--telemetry)]">
                 <FileSearch className="h-3.5 w-3.5" />
-                36 Messy 206–495 Token Docs (Legal / Code / JSON)
+                36 Messy Documents (Contracts / Code / JSON)
               </span>
               <span className="text-[var(--ink-3)]">/</span>
               <span style={{ color: armDemo.tone }}>{armDemo.verdict}</span>
             </div>
             <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.85rem]">
-              Chunk-Overlap Echo Hijack Ribbon
+              Why Overlapping Text Chunks Break Vector Search
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-2)]">
-              Toggle between <code className="font-mono text-xs">overlap=8</code>{" "}
-              and <code className="font-mono text-xs">overlap=0</code> on a live
-              sample agreement to watch duplicated boundary phrases fire echo
-              feedback arcs into Chunk #2 and hijack dense retrieval.
+              Switch between overlapping chunks (
+              <code className="font-mono text-xs">overlap=8</code>) and clean
+              structural splits (
+              <code className="font-mono text-xs">overlap=0</code>) on a sample
+              contract to see how repeated border phrases inflate Chunk #2 and
+              hijack search Rank #1.
             </p>
           </div>
 
@@ -1031,7 +1041,7 @@ export function ChapterAgenticRetrieval({
                 fill="var(--signal)"
                 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]"
               >
-                Boundary Echo Resonance (2× Duplicated SLA Phrase → 0.94 Self-Similarity Hijack)
+                Duplicated Border Text (Same SLA Phrase Twice → Inflates Chunk #2 to 0.94)
               </text>
             </svg>
           </div>
@@ -1090,13 +1100,13 @@ export function ChapterAgenticRetrieval({
                   <div className="mt-4 space-y-2.5 font-mono text-[12px] leading-relaxed">
                     {chunk.overlapLead && (
                       <span className="inline-block rounded bg-[var(--signal-soft)] px-2 py-1 text-[10.5px] font-semibold text-[var(--signal)]">
-                        [ECHO OVERLAP] {chunk.overlapLead}
+                        [REPEATED BORDER] {chunk.overlapLead}
                       </span>
                     )}
                     <p className="text-[var(--ink)]">{chunk.text}</p>
                     {chunk.overlapTail && (
                       <span className="inline-block rounded bg-[var(--signal-soft)] px-2 py-1 text-[10.5px] font-semibold text-[var(--signal)]">
-                        [ECHO OVERLAP] {chunk.overlapTail}
+                        [REPEATED BORDER] {chunk.overlapTail}
                       </span>
                     )}
                   </div>
@@ -1104,7 +1114,7 @@ export function ChapterAgenticRetrieval({
 
                 <div className="mt-6 flex items-center justify-between border-t border-[var(--line)] pt-3 font-mono text-[11px]">
                   <span className="text-[var(--ink-3)]">
-                    {chunk.rank ? `Retrieved Rank #${chunk.rank}` : "Not Indexed"}
+                    {chunk.rank ? `Search Rank #${chunk.rank}` : "Not Indexed"}
                   </span>
                   <span className="font-bold tabular-nums text-[var(--ink)]">
                     score {chunk.score}
@@ -1117,7 +1127,7 @@ export function ChapterAgenticRetrieval({
 
         <p className="mt-8 border-l-2 border-[var(--line-strong)] pl-4 text-sm leading-relaxed text-[var(--ink-2)]">
           <strong className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink)]">
-            Mechanism —{" "}
+            Why This Happens —{" "}
           </strong>
           {armDemo.explanation}
         </p>
@@ -1144,21 +1154,21 @@ export function ChapterAgenticRetrieval({
               >
                 <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
                   <span className="text-[var(--ink-3)]">
-                    Arm 0{idx + 1} · {String(row.details.matched_docs ?? "")}
+                    Method 0{idx + 1} · {String(row.details.matched_docs ?? "")}
                   </span>
                   {isWinner && (
                     <span className="font-bold text-[var(--verified)]">
-                      −46.2% ECHO
+                      −46.2% HIJACKS
                     </span>
                   )}
                 </div>
                 <div className="mt-1.5 font-architect text-sm font-bold text-[var(--ink)]">
-                  {row.arm_label}
+                  {RETRIEVAL_ARM_LABELS[key] ?? row.arm_label}
                 </div>
                 <div className="mt-3 flex items-baseline gap-7">
                   <div>
                     <div className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
-                      Needle Binding
+                      Exact Answers Found
                     </div>
                     <div
                       className="font-editorial text-3xl leading-none tabular-nums"
@@ -1169,7 +1179,7 @@ export function ChapterAgenticRetrieval({
                   </div>
                   <div>
                     <div className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
-                      Echo Hijack ↓
+                      Echo Hijack Rate ↓
                     </div>
                     <div className="font-editorial text-3xl leading-none tabular-nums text-[var(--ink)]">
                       {row.secondary_metric_value.toFixed(2)}%

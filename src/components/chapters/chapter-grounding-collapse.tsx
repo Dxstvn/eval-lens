@@ -16,27 +16,27 @@ const METRIC_META: Record<
   { label: string; short: string; desc: string; max: number }
 > = {
   cknna_10: {
-    label: "CKNNA@10 (Primary)",
-    short: "CKNNA@10",
-    desc: "Centered Kernel Nearest-Neighbor Alignment against frozen DINOv2-base on 500 held-out MS-COCO pairs.",
+    label: "Neighbor Match (CKNNA@10)",
+    short: "Neighbor Match",
+    desc: "Checks whether captions near each other in text space match photos near each other in the DINOv2 vision model (500 held-out image-caption pairs).",
     max: 0.6,
   },
   linear_cka: {
-    label: "Linear CKA",
-    short: "Linear CKA",
-    desc: "Global representational geometry alignment between text-only encoders and frozen vision CLS features.",
+    label: "Global Shape (Linear CKA)",
+    short: "Global Shape",
+    desc: "Measures how closely the text model's overall map of all 500 scenes matches the vision model's layout.",
     max: 0.5,
   },
   mknn_10: {
-    label: "Mutual k-NN@10",
-    short: "mKNN@10",
-    desc: "Direct overlap ratio between top-10 DINOv2 image neighbors and top-10 text-encoder caption neighbors.",
+    label: "Top-10 Overlap (mKNN@10)",
+    short: "Top-10 Overlap",
+    desc: "Direct share of overlapping items between a photo's 10 closest vision neighbors and its caption's 10 closest text neighbors.",
     max: 0.3,
   },
   i2t_r5_k500: {
-    label: "Image→Text R@5 (k=500)",
-    short: "I2T R@5",
-    desc: "Linear ridge projection trained on 500 paired samples mapping frozen DINOv2 embeddings into text space.",
+    label: "Photo→Text Top-5 (500 pairs)",
+    short: "Photo→Text Top-5",
+    desc: "Given a photo, how often a simple linear bridge trained on 500 pairs retrieves the exact caption within the top 5 results (Recall@5).",
     max: 0.42,
   },
 };
@@ -44,42 +44,42 @@ const METRIC_META: Record<
 const AUTOPSY_STAGES = [
   {
     id: 0,
-    tag: "Stage 01 · Initial 6L",
+    tag: "Stage 01 · Early 6-Layer",
     short: "6L Prototype",
-    title: "Early 6-Layer Prototype (37.65 PF)",
+    title: "Initial 6-Layer Model (Same Compute Budget)",
     erank: 19.9,
     cknna: 0.3233,
     corr: -0.18,
     alpha: 0.65,
     status: "warn" as const,
     detail:
-      "First 0%-NTP compact JEPA-style text encoder showed clear global CKA (0.259), but weak local neighborhood geometry (0.323 CKNNA@10) and compressed effective rank (19.9%).",
+      "Our first compact JEPA-style text encoder (no next-word prediction, 0 images) picked up broad themes, but its outputs were cramped (only 19.9% of available space used) and local visual matching was modest (0.323).",
   },
   {
     id: 1,
-    tag: "Stage 02 · Silent Collapse",
+    tag: "Stage 02 · Hidden Collapse",
     short: "8L Collapse",
-    title: "Scaling 6L → 8L Cut Alignment in Half",
+    title: "Scaling Up (6L → 8L) Silently Broke Alignment",
     erank: 9.16,
     cknna: 0.042,
     corr: -0.408,
     alpha: 2.45,
     status: "fail" as const,
     detail:
-      "Training loss decreased smoothly, yet offline checkpoint autopsy caught two silent bugs: an unregularized global projection collapsed 99.5% of variance onto a single 1D spike (9.16% eRank), while aggressive local whitening pushed chunks of the same sentence to anti-correlate (−0.408).",
+      "Training loss fell smoothly, so dashboards looked healthy. Inspecting the saved model uncovered two hidden bugs: 99.5% of output variation collapsed onto a single straight line (9.2% space used), while over-aggressive normalization pushed pieces of the same sentence apart (−0.408 correlation).",
   },
   {
     id: 2,
-    tag: "Stage 03 · Fixed Scaling",
-    short: "8L Cured",
-    title: "Full-Rank Bloom → +11 Pts Over FLOP-Matched LLM",
+    tag: "Stage 03 · Bug Fixed",
+    short: "8L Fixed",
+    title: "Healthy Spread Restored → +11 Pts Over Causal LLM",
     erank: 70.9,
     cknna: 0.536,
     corr: 0.086,
     alpha: 0.095,
     status: "pass" as const,
     detail:
-      "Fixing global regularization and adding a lightweight global predictive objective (still 0% NTP, 0 images seen) lifted backbone eRank from 9.2% → 70.9%, restored monotonic scaling (8L > 6L), and beat a strictly FLOP-matched Causal LLM across every DINOv2 metric (0.536 vs 0.426).",
+      "Fixing the regularization bug and adding a light sentence-level prediction goal (still no next-word training and 0 images) lifted usable output space from 9.2% → 70.9%, made the bigger 8-layer model beat the 6-layer one, and outperformed a compute-matched Causal LLM on every vision test (0.536 vs 0.426).",
   },
 ];
 
@@ -125,45 +125,45 @@ const MODEL_ALIGNMENT_MATCHES: Record<
   }
 > = {
   jepa_v6_8l_fixed: {
-    label: "Compact JEPA-Style 8L (Fixed, 0 Images)",
+    label: "Compact JEPA-Style Text Encoder 8L (Fixed, 0 Images)",
     short: "JEPA 8L Fixed",
     cknna: 0.536,
     mknn: 0.2204,
     tone: "var(--verified)",
     matchedIndices: [0, 1, 2, 3, 5, 6, 8],
     caption:
-      "7 of 10 visual neighbors preserve local kernel proximity without ever seeing a pixel.",
+      "7 of 10 visual concepts stay grouped together in text space — even though this model never saw a single image.",
   },
   ntp_6l_baseline: {
-    label: "FLOP-Matched Causal LLM 6L (37.65 PF)",
+    label: "Compute-Matched Causal LLM 6L (Same 37.65 PF Budget)",
     short: "Causal LLM 6L",
     cknna: 0.426,
     mknn: 0.16,
     tone: "var(--amber)",
     matchedIndices: [0, 2, 3, 6, 9],
     caption:
-      "Next-token prediction clusters lexical co-occurrence, drifting from 5 visual neighbors.",
+      "Next-word prediction tends to cluster words that appear in similar phrasing, drifting away from 5 visual concepts.",
   },
   jepa_v5_8l_collapsed: {
-    label: "8L Collapsed Checkpoint (9.16% eRank)",
+    label: "8L Collapsed Model (Before Fix · 9.2% Space Used)",
     short: "8L Collapsed",
     cknna: 0.042,
     mknn: 0.0626,
     tone: "var(--signal)",
     matchedIndices: [3],
     caption:
-      "1D rank collapse destroys neighborhood topology — almost all cross-modal chords snap.",
+      "Once outputs flatten onto a single line, almost all concept grouping breaks down — only 1 of 10 links survives.",
   },
 };
 
 function shortRunName(id: string) {
   return id
-    .replace("jepa_v5_8l_collapsed", "8L Collapsed (Bug)")
-    .replace("jepa_v5_6l", "JEPA 6L Initial")
-    .replace("ntp_6l_baseline", "Causal LLM 6L (NTP)")
-    .replace("jepa_v6_6l_fixed", "JEPA 6L Fixed (37.65 PF)")
-    .replace("jepa_v6_8l_fixed", "JEPA 8L Fixed (0% NTP)")
-    .replace("control_tfidf", "TF-IDF BoW Control");
+    .replace("jepa_v5_8l_collapsed", "JEPA 8L (Before Fix — Collapsed)")
+    .replace("jepa_v5_6l", "JEPA 6L (Early Prototype)")
+    .replace("ntp_6l_baseline", "Causal LLM 6L (Next-Word Baseline)")
+    .replace("jepa_v6_6l_fixed", "JEPA 6L (Fixed · Same Compute)")
+    .replace("jepa_v6_8l_fixed", "JEPA 8L (Fixed · 0 Images)")
+    .replace("control_tfidf", "Keyword Baseline (TF-IDF)");
 }
 
 function barColorForFamily(family: string) {
@@ -322,18 +322,18 @@ export function ChapterGroundingCollapse({
 
   const activeHeadline = isManualScrub
     ? visualRegime === "fail"
-      ? "1D Variance Collapse Regime (Interpolated Scrub)"
+      ? "Collapsed to a Single Line (Manual Scrub)"
       : visualRegime === "warn"
-      ? "Anisotropic Cone Regime (Interpolated Scrub)"
-      : "Full-Rank Isotropic Manifold (Interpolated Scrub)"
+      ? "Cramped Dimensions (Manual Scrub)"
+      : "Healthy, Evenly Spread Outputs (Manual Scrub)"
     : stage.title;
 
   const activeDetail = isManualScrub
     ? visualRegime === "fail"
-      ? "At low effective rank (<18%), variance collapses onto σ₁ while neighboring chunks anti-correlate, severing local DINOv2 neighborhood alignment. Click any Stage above to snap to exact measured checkpoints."
+      ? "Below 18% space used, almost all model outputs flatten onto one straight line while parts of the same sentence get pushed apart — breaking visual matching. Click any stage above to snap back to real measured models."
       : visualRegime === "warn"
-      ? "Intermediate effective rank (18%–42%) preserves coarse global CKA structure, but rapid singular-value decay still compresses local k-NN fidelity. Click any Stage above to snap to measured checkpoints."
-      : "Healthy full-rank entropy (>42% eRank) restores isotropic geometry across dimensions, unlocking monotonic 6L → 8L cross-modal scaling. Click any Stage above to snap to measured checkpoints."
+      ? "Between 18% and 42% space used, broad topics survive, but most dimensions drop off quickly — limiting fine-grained matching. Click any stage above to snap to exact measured models."
+      : "Above 42% space used, the model spreads information evenly across many independent dimensions, letting larger models consistently beat smaller ones. Click any stage above to snap to exact measured models."
     : stage.detail;
 
   const spectrumBars = useMemo(() => {
@@ -385,7 +385,7 @@ export function ChapterGroundingCollapse({
         },
         {
           id: "ntp_6l_baseline",
-          label: "Causal LLM 6L (NTP)",
+          label: "Causal LLM 6L (Next-Word)",
           color: "var(--amber)",
           dashed: true,
           points: getSeries("ntp_6l_baseline"),
@@ -454,7 +454,7 @@ export function ChapterGroundingCollapse({
           <div className="ch2-reveal lg:col-span-8">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
               <span className="font-semibold text-[var(--verified)]">
-                02 / CROSS-MODAL GROUNDING
+                02 / HIDDEN MODEL COLLAPSE
               </span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
@@ -463,23 +463,24 @@ export function ChapterGroundingCollapse({
               <span className="hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span>EXACT 37.65 PF PARITY (0.007% DIFF)</span>
+              <span>SAME COMPUTE BUDGET (37.65 PF)</span>
             </div>
             <h2 className="mt-4 font-editorial text-[2.95rem] font-normal leading-[0.98] tracking-[-0.028em] text-[var(--ink)] sm:text-[4.25rem] lg:text-[5.15rem]">
-              Loss went down. The manifold{" "}
+              Loss went down. The outputs{" "}
               <em className="italic text-[var(--verified)]">bloomed</em> only
-              after autopsy.
+              after debugging.
             </h2>
           </div>
           <p className="ch2-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            Evaluated against frozen{" "}
-            <code className="font-mono text-xs">facebook/dinov2-base</code> on
-            500 held-out MS-COCO pairs. A compact JEPA-style text encoder (0%
-            NTP, 0 images) beat a strictly FLOP-matched Causal LLM by{" "}
+            We tested how closely text-only models match a vision model (
+            <code className="font-mono text-xs">DINOv2</code>) on 500
+            photo-caption pairs — without ever showing them an image. Our
+            compact JEPA-style text encoder (no next-word prediction, 0 images)
+            beat a compute-matched Causal LLM by{" "}
             <strong className="font-semibold text-[var(--ink)]">
-              +11.0 CKNNA@10 points
+              +11.0 points (0.536 vs 0.426)
             </strong>{" "}
-            — once we caught and cured a silent 9.2% eRank collapse.
+            once we caught and fixed a hidden collapse bug.
           </p>
         </div>
 
@@ -523,13 +524,13 @@ export function ChapterGroundingCollapse({
                 </div>
                 <div className="mt-3 flex items-baseline gap-5 font-mono text-xs tabular-nums">
                   <span className="text-[var(--ink-2)]">
-                    eRank{" "}
+                    Space{" "}
                     <strong className="text-sm" style={{ color: tone }}>
                       {s.erank.toFixed(1)}%
                     </strong>
                   </span>
                   <span className="text-[var(--ink-3)]">
-                    CKNNA{" "}
+                    Vision Match{" "}
                     <strong className="text-sm text-[var(--ink)]">
                       {s.cknna.toFixed(3)}
                     </strong>
@@ -567,14 +568,14 @@ export function ChapterGroundingCollapse({
               <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em]">
                 <span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]">
                   <Move3d className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-                  3D Manifold · Drag to Orbit
+                  3D Output Space · Drag to Rotate
                 </span>
                 <span className="font-semibold" style={{ color: stageAccent }}>
                   {effectiveErank < 18
-                    ? "1D SPIKE COLLAPSE"
+                    ? "COLLAPSED TO 1 LINE"
                     : effectiveErank < 42
-                    ? "ANISOTROPIC CONE"
-                    : "ISOTROPIC BLOOM"}
+                    ? "CRAMPED CONE"
+                    : "HEALTHY FULL SPREAD"}
                 </span>
               </div>
 
@@ -585,17 +586,17 @@ export function ChapterGroundingCollapse({
                 />
               </div>
 
-              {/* Continuous Entropy Scrubber (borderless calibrated track) */}
+              {/* Continuous Spread Scrubber (borderless calibrated track) */}
               <div className="mt-4">
                 <div className="mb-2 flex items-center justify-between font-mono text-[10px]">
                   <span className="uppercase tracking-[0.16em] text-[var(--ink-3)]">
-                    Manifold Entropy Scrubber
+                    Output Spread Scrubber
                   </span>
                   <span
                     className="tabular-nums font-semibold"
                     style={{ color: stageAccent }}
                   >
-                    eRank {effectiveErank.toFixed(1)}%
+                    Space Used {effectiveErank.toFixed(1)}%
                   </span>
                 </div>
                 <input
@@ -604,7 +605,7 @@ export function ChapterGroundingCollapse({
                   max={1}
                   step={0.02}
                   value={round2(spreadFactor)}
-                  aria-label="Scrub manifold collapse to full-rank bloom"
+                  aria-label="Scrub output spread from 1-line collapse to healthy full spread"
                   onChange={(e) => {
                     stopAutoBloom();
                     setScrubOverride(parseFloat(e.target.value));
@@ -612,17 +613,17 @@ export function ChapterGroundingCollapse({
                   className="precision-slider w-full"
                 />
                 <div className="mt-1.5 flex justify-between font-mono text-[9.5px] text-[var(--ink-3)]">
-                  <span>9.2% (1D Spike)</span>
-                  <span>19.9% (6L)</span>
-                  <span>70.9% (Full-Rank Bloom)</span>
+                  <span>9.2% (Flat Line)</span>
+                  <span>19.9% (Cramped)</span>
+                  <span>70.9% (Healthy Spread)</span>
                 </div>
               </div>
 
               {/* Giant Monumental Live KPI Trio (Zero box walls) */}
               <div className="mt-7 grid grid-cols-3 gap-4 border-t border-[var(--line)] pt-5">
                 <div>
-                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    eRank
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    Space Used
                   </div>
                   <NumberTicker
                     value={effectiveErank}
@@ -632,8 +633,8 @@ export function ChapterGroundingCollapse({
                   />
                 </div>
                 <div>
-                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    CKNNA@10
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    Vision Match
                   </div>
                   <NumberTicker
                     value={effectiveCknna}
@@ -642,35 +643,34 @@ export function ChapterGroundingCollapse({
                   />
                 </div>
                 <div>
-                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    Chunk Corr
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    Sentence Sync
                   </div>
                   <NumberTicker
                     value={effectiveCorr}
                     decimals={3}
-                    prefix={effectiveCorr > 0 ? "+" : ""}
+                    signed
                     className="mt-1 block font-editorial text-3xl leading-none text-[var(--ink)] sm:text-[2.2rem]"
                   />
                 </div>
               </div>
             </div>
 
-            {/* RIGHT 7 COLS: 28-Dimension Singular-Value Oscilloscope + Autopsy Thesis */}
+            {/* RIGHT 7 COLS: 28-Dimension Strength Chart + Debugging Note */}
             <div className="flex flex-col justify-between lg:col-span-7 lg:border-l lg:border-[var(--line)] lg:pl-12">
               <div>
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.16em] text-[var(--ink-3)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-3)]">
                     <span>
-                      NORMALIZED SINGULAR-VALUE SPECTRUM (
-                      <span className="normal-case">σ₁ → σ₂₈</span>)
+                      OUTPUT STRENGTH ACROSS TOP 28 DIMENSIONS (D1 → D28)
                     </span>
                     <span
                       className="shrink-0 whitespace-nowrap font-semibold tabular-nums"
                       style={{ color: stageAccent }}
                     >
                       {autoBlooming
-                        ? "COLLAPSE → BLOOM"
-                        : `eRank ${effectiveErank.toFixed(1)}%`}
+                        ? "COLLAPSE → FIXED"
+                        : `${effectiveErank.toFixed(1)}% Space Used`}
                     </span>
                   </div>
                   <h3 className="mt-2 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-2xl">
@@ -684,7 +684,7 @@ export function ChapterGroundingCollapse({
                     viewBox="0 0 560 190"
                     className="h-auto w-full overflow-visible"
                     role="img"
-                    aria-label="Singular value spectrum across top 28 representation dimensions"
+                    aria-label="Bar chart showing how evenly model outputs spread across the top 28 dimensions"
                   >
                     {[0, 0.5, 1.0].map((v) => {
                       const y = 156 - v * 138;
@@ -760,7 +760,7 @@ export function ChapterGroundingCollapse({
                               fill="var(--ink-3)"
                               className="font-mono text-[9.5px]"
                             >
-                              σ{b.rank}
+                              D{b.rank}
                             </text>
                           )}
                         </g>
@@ -768,13 +768,13 @@ export function ChapterGroundingCollapse({
                     })}
                   </svg>
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-3)]">
-                    <span>Dashed line: Cured 70.9% eRank target entropy</span>
+                    <span>Dashed line: healthy target spread (70.9%)</span>
                     <span className="text-[var(--ink-2)]">
                       {visualRegime === "fail"
-                        ? "99.5% of representation variance collapsed into σ₁"
+                        ? "99.5% of output variation collapsed into Dimension 1"
                         : visualRegime === "warn"
-                        ? "Rapid spectral decay limits local k-NN fidelity"
-                        : "Flat spectral tail unlocks monotonic 6L → 8L scaling"}
+                        ? "Dimensions drop off too quickly for fine-grained matching"
+                        : "Even spread across dimensions lets larger models scale cleanly"}
                     </span>
                   </div>
                 </div>
@@ -785,7 +785,7 @@ export function ChapterGroundingCollapse({
                 style={{ borderColor: stageAccent }}
               >
                 <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ink)]">
-                  Autopsy Note —{" "}
+                  What Happened —{" "}
                 </span>
                 {activeDetail}
               </div>
@@ -802,15 +802,16 @@ export function ChapterGroundingCollapse({
             <div>
               <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
                 <Eye className="h-3.5 w-3.5 text-[var(--verified)]" />
-                <span>GEOMETRIC INTUITION · WHAT CKNNA@10 MEASURES</span>
+                <span>HOW WE MEASURE IT · VISUAL NEIGHBOR OVERLAP (CKNNA@10)</span>
               </div>
               <h3 className="mt-2 font-architect text-2xl font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[1.75rem]">
-                Cross-Modal Neighborhood Alignment Harp
+                Do Vision &amp; Text Models Group the Same Concepts?
               </h3>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--ink-2)]">
-                CKNNA@10 tests whether sentences near each other in a text-only
-                encoder also map to images near each other in frozen DINOv2.
-                Switch encoders to watch cross-modal chords lock or snap.
+                When a vision model looks at photos, similar scenes sit near
+                each other. This score checks whether a text-only model puts
+                their captions near each other too — without ever seeing an
+                image. Switch models to see how many connections hold.
               </p>
             </div>
 
@@ -854,18 +855,18 @@ export function ChapterGroundingCollapse({
                   x={18}
                   y={18}
                   fill="var(--ink-3)"
-                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
                 >
-                  Frozen DINOv2-base Top-10 Vision Neighbors
+                  Vision Model (DINOv2) Nearest Photos
                 </text>
                 <text
                   x={662}
                   y={18}
                   textAnchor="end"
                   fill={alignData.tone}
-                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em]"
                 >
-                  {alignData.short} Caption Neighbors
+                  {alignData.short} Nearest Text Captions
                 </text>
 
                 {/* Exact 1-to-1 Bijective Cross-Modal Chords */}
@@ -1034,8 +1035,8 @@ export function ChapterGroundingCollapse({
 
               <div className="grid grid-cols-2 gap-6 border-y border-[var(--line)] py-5">
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    CKNNA@10
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    Neighbor Match
                   </div>
                   <div
                     className="mt-1 font-editorial text-4xl leading-none tabular-nums"
@@ -1045,8 +1046,8 @@ export function ChapterGroundingCollapse({
                   </div>
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
-                    mKNN@10
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                    Top-10 Overlap
                   </div>
                   <div className="mt-1 font-editorial text-4xl leading-none tabular-nums text-[var(--ink)]">
                     {alignData.mknn.toFixed(3)}
@@ -1057,7 +1058,7 @@ export function ChapterGroundingCollapse({
               <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-3)]">
                 <Cpu className="h-3.5 w-3.5 shrink-0 text-[var(--telemetry)]" />
                 <span>
-                  Hover or focus any visual concept to trace its exact chord.
+                  Hover or click any concept on the left to trace its match.
                 </span>
               </div>
             </div>
@@ -1071,10 +1072,10 @@ export function ChapterGroundingCollapse({
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)]">
-                  POSTGRESQL TELEMETRY · 6 VERIFIED RUNS
+                  LIVE POSTGRES DATA · 6 MODEL RUNS
                 </div>
                 <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
-                  FLOP-Matched DINOv2 Alignment Shootout
+                  Head-to-Head Vision Alignment (Same Compute)
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">
                   {METRIC_META[metric].desc}
@@ -1116,7 +1117,7 @@ export function ChapterGroundingCollapse({
                         </span>
                         {run.erank_pct !== null && (
                           <span className="font-mono text-[10px] text-[var(--ink-3)]">
-                            eRank {Number(run.erank_pct).toFixed(1)}%
+                            {Number(run.erank_pct).toFixed(1)}% spread
                           </span>
                         )}
                       </div>
@@ -1144,12 +1145,11 @@ export function ChapterGroundingCollapse({
             <div>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="font-mono text-[10px] tracking-[0.18em] text-[var(--ink-3)]">
-                    FEW-SHOT SCALING · <span className="normal-case">k</span> =
-                    10 → 500
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+                    FEW-SHOT BRIDGING · 10 TO 500 PAIRS
                   </div>
                   <h3 className="mt-1.5 font-architect text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
-                    Image → Text Retrieval (R@5)
+                    Photo → Caption Search (Top-5 Hit Rate)
                   </h3>
                 </div>
                 <div className="inline-flex rounded-full border border-[var(--line-strong)] bg-[var(--well)]/60 p-0.5">
@@ -1158,13 +1158,13 @@ export function ChapterGroundingCollapse({
                       key={p}
                       type="button"
                       onClick={() => setProjType(p)}
-                      className={`rounded-full px-3 py-1 font-mono text-[10px] font-semibold capitalize transition ${
+                      className={`rounded-full px-3 py-1 font-mono text-[10px] font-semibold transition ${
                         projType === p
                           ? "bg-[var(--ink)] text-[var(--bg)]"
                           : "text-[var(--ink-2)] hover:text-[var(--ink)]"
                       }`}
                     >
-                      {p}
+                      {p === "ridge" ? "Linear Fit" : "Rotation Only"}
                     </button>
                   ))}
                 </div>
@@ -1236,7 +1236,7 @@ export function ChapterGroundingCollapse({
                         fill={isSelectedK ? "var(--ink)" : "var(--ink-3)"}
                         className="font-mono text-[10.5px] font-semibold"
                       >
-                        {k}
+                        {k.replace("k=", "")} pairs
                       </text>
                     </g>
                   );
@@ -1282,14 +1282,14 @@ export function ChapterGroundingCollapse({
               </svg>
             </div>
 
-            {/* Selected k slice breakdown (open hairline block) */}
+            {/* Selected pair-count breakdown (open hairline block) */}
             <div className="mt-5 border-t border-[var(--line)] pt-4">
               <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
                 <span>
-                  Slice Readout @ <span className="normal-case">{activeK}</span>{" "}
-                  ({projType})
+                  Results at {activeK.replace("k=", "")} pairs (
+                  {projType === "ridge" ? "Linear Fit" : "Rotation Only"})
                 </span>
-                <span>R@5 · Med Rank</span>
+                <span>Top-5 Hit · Median Rank</span>
               </div>
               <div className="mt-3 space-y-2 font-mono text-[11px]">
                 {fewShotSeries.lines.map((line) => {

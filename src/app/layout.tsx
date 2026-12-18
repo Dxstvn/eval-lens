@@ -35,9 +35,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EvalLens · Dustin Jasmin — ML Eval & Representation Diagnostics",
+  title: "EvalLens · Dustin Jasmin — AI Evaluation & Failure-Mode Lab",
   description:
-    "An interactive full-stack ML evaluation monograph dissecting embedding shortcut mirages, zero-image DINOv2 cross-modal grounding, representation collapse autopsies, and asymmetric-risk decision routing — backed live by PostgreSQL 17 and inspectable HTTPS APIs.",
+    "An interactive full-stack lab showing four ways AI benchmarks can mislead you — fake high accuracy scores, hidden model collapse, high-stakes decision mistakes, and document search bugs — backed live by PostgreSQL 17 and inspectable HTTPS APIs.",
 };
 
 export const viewport: Viewport = {

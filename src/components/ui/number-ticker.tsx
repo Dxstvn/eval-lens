@@ -9,12 +9,14 @@ export function NumberTicker({
   decimals = 3,
   suffix = "",
   prefix = "",
+  signed = false,
   className = "",
 }: {
   value: number;
   decimals?: number;
   suffix?: string;
   prefix?: string;
+  signed?: boolean;
   className?: string;
 }) {
   const prefersReduced = usePrefersReducedMotion();
@@ -37,10 +39,16 @@ export function NumberTicker({
     }
   }, [spring, value, prefersReduced]);
 
+  const raw = prefersReduced ? value : rendered;
+  const zeroEps = 0.5 * Math.pow(10, -decimals);
+  const normalized = Math.abs(raw) < zeroEps ? 0 : raw;
+  const signPrefix = signed && normalized > 0 ? "+" : "";
+
   return (
     <span className={`tabular-nums ${className}`}>
       {prefix}
-      {(prefersReduced ? value : rendered).toFixed(decimals)}
+      {signPrefix}
+      {normalized.toFixed(decimals)}
       {suffix}
     </span>
   );

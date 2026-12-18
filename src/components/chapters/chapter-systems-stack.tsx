@@ -62,14 +62,14 @@ export const SYSTEM_PRESETS: Array<{
   },
   {
     id: "clinical",
-    label: "Query Medicine Slice (SQL Index)",
+    label: "Filter Medical Sentence Pairs (SQL Index)",
     method: "GET",
     path: "/api/pairs?domain=medicine&sort=cosine_desc",
     expectedBadge: "200 OK",
   },
   {
     id: "simulate",
-    label: "Run Identical-Pair Probe Simulation",
+    label: "Run Identical-Sentence Sanity Check",
     method: "POST",
     path: "/api/probes/simulate",
     body: {
@@ -140,7 +140,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "metadata jsonb",
     ],
     purpose:
-      "Master registry of benchmark studies, FLOP parity metadata & kill-gate verdicts.",
+      "Registry of the 4 research studies, equal-compute budgets, and summary verdicts.",
     x: 24,
     y: 34,
     tone: "var(--telemetry)",
@@ -164,7 +164,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "ortho_k32_score float8",
     ],
     purpose:
-      "75 exact real SONAR pairs (50 minimal contradictions + 25 paraphrases, 5 clinical).",
+      "75 real sentence pairs (50 one-word contradictions + 25 same-meaning rewrites, 5 medical).",
     x: 234,
     y: 22,
     tone: "var(--signal)",
@@ -186,7 +186,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "is_seeded bool",
     ],
     purpose:
-      "Live reviewer rubric tags & notes persisted via Zod-validated POST/DELETE APIs.",
+      "Live reviewer tags & notes saved via Zod-validated POST/DELETE APIs.",
     x: 234,
     y: 112,
     tone: "var(--verified)",
@@ -207,7 +207,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "fewshot_curve jsonb",
     ],
     purpose:
-      "DINOv2 × MS-COCO alignment runs, eRank autopsy progression, and few-shot JSONB.",
+      "6 vision-alignment model runs, output-spread collapse tracking, and few-shot search curves.",
     x: 24,
     y: 132,
     tone: "var(--verified)",
@@ -228,7 +228,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "details jsonb",
     ],
     purpose:
-      "124-episode asymmetric-risk routing & 36-document zero-overlap retrieval arms.",
+      "124-scenario agent routing results & 36-document chunking/search comparisons.",
     x: 24,
     y: 214,
     tone: "var(--amber)",
@@ -249,7 +249,7 @@ const SCHEMA_TABLES: SchemaTableSpec[] = [
       "identical_pair_flagged bool",
     ],
     purpose:
-      "Persisted probe threshold/confusion-matrix simulations triggered from Chapter 01.",
+      "Saved classifier cutoff simulations triggered from Section 01.",
     x: 234,
     y: 204,
     tone: "var(--telemetry)",
@@ -514,10 +514,10 @@ export function ChapterSystemsStack({
             </h2>
           </div>
           <p className="ch4-reveal text-sm leading-relaxed text-[var(--ink-2)] sm:text-[15px] lg:col-span-4 lg:pb-2">
-            Nothing here is mocked JSON. Every filter, simulation, and rubric tag
-            executes against live RLS-hardened PostgreSQL 17 tables through
+            Nothing here is mocked JSON. Every filter, test run, and reviewer
+            note queries live RLS-protected PostgreSQL 17 tables through
             Zod-validated HTTPS endpoints with inspectable{" "}
-            <code className="font-mono text-xs">Server-Timing</code> telemetry.
+            <code className="font-mono text-xs">Server-Timing</code> headers.
           </p>
         </div>
 

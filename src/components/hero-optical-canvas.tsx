@@ -517,7 +517,7 @@ export function HeroOpticalCanvas({
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Interactive 3D semantic manifold visualization. Drag to orbit or hover to refract vectors."
+      aria-label="Interactive 3D visualization of AI model outputs. Drag to rotate or hover to ripple."
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         dragRef.current.active = true;
