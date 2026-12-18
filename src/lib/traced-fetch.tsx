@@ -1,0 +1,83 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useState } from "react";
+import type { NetworkTraceEntry } from "./types";
+
+interface TraceContextValue {
+  traces: NetworkTraceEntry[];
+  drawerOpen: boolean;
+  setDrawerOpen: (open: boolean) => void;
+  clearTraces: () => void;
+  tracedFetch: <T = unknown>(
+    path: string,
+    init?: {
+      method?: "GET" | "POST" | "DELETE";
+      body?: unknown;
+    }
+  ) => Promise<{ ok: boolean; status: number; data: T; trace: NetworkTraceEntry }>;
+}
+
+const TraceContext = createContext<TraceContextValue | null>(null);
+
+export function TraceProvider({ children }: { children: React.ReactNode }) {
+  const [traces, setTraces] = useState<NetworkTraceEntry[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const clearTraces = useCallback(() => setTraces([]), []);
+
+  const tracedFetch = useCallback(
+    async <T = unknown,>(
+      path: string,
+      init?: { method?: "GET" | "POST" | "DELETE"; body?: unknown }
+    ) => {
+      const method = init?.method ?? "GET";
+      const t0 = performance.now();
+      const res = await fetch(path, {
+        method,
+        headers:
+          init?.body !== undefined
+            ? { "Content-Type": "application/json" }
+            : undefined,
+        body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+      });
+      const durationMs = Number((performance.now() - t0).toFixed(1));
+      const data = (await res.json()) as T;
+
+      const trace: NetworkTraceEntry = {
+        id:
+          res.headers.get("x-request-id") ??
+          `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        method,
+        path,
+        status: res.status,
+        durationMs,
+        serverTiming: res.headers.get("server-timing"),
+        requestId: res.headers.get("x-request-id"),
+        cacheControl: res.headers.get("cache-control"),
+        requestBody: init?.body,
+        responsePreview: data,
+        timestamp: new Date().toISOString(),
+      };
+
+      setTraces((prev) => [trace, ...prev].slice(0, 40));
+      return { ok: res.ok, status: res.status, data, trace };
+    },
+    []
+  );
+
+  return (
+    <TraceContext.Provider
+      value={{ traces, drawerOpen, setDrawerOpen, clearTraces, tracedFetch }}
+    >
+      {children}
+    </TraceContext.Provider>
+  );
+}
+
+export function useTrace() {
+  const ctx = useContext(TraceContext);
+  if (!ctx) {
+    throw new Error("useTrace must be used within TraceProvider");
+  }
+  return ctx;
+}
